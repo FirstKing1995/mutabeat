@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MUTABEAT — Laboratório (admin)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #14001f; color: #fff; font-family: 'Fredoka', sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-family: 'Bungee', sans-serif; color: #9dff2e; margin: 0; }
+  h2 { color: #19e3ff; margin-top: 32px; }
+  .mini { opacity: .7; font-size: 14px; }
+  .card { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.15); border-radius: 16px; padding: 16px; }
+  label { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  label span { min-width: 260px; }
+  input[type=range] { width: 220px; accent-color: #ff3d8b; }
+  input[type=text] { background: #22002f; color: #fff; border: 1px solid #553; border-radius: 8px; padding: 6px 8px; width: 220px; font: inherit; font-size: 13px; }
+  output { font-weight: 700; color: #ffd84a; min-width: 50px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,.08); text-align: left; vertical-align: middle; font-size: 14px; }
+  td img { height: 44px; }
+  button { background: #2a0040; color: #fff; border: 1px solid #ff3d8b; border-radius: 999px; padding: 6px 12px; font: 600 13px 'Fredoka'; cursor: pointer; }
+  button:hover { background: #ff3d8b; color: #14001f; }
+  .acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .ok { color: #9dff2e; }
+  a { color: #19e3ff; }
+  textarea { width: 100%; height: 120px; background: #22002f; color: #fff; border-radius: 8px; border: 1px solid #553; font: 12px monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Laboratório</h1>
+  <p class="mini">Painel de ajustes do MUTABEAT. As mudanças ficam salvas neste navegador e valem ao recarregar o jogo. <a href="./">Voltar ao jogo</a></p>
+
+  <h2>Evolução</h2>
+  <div class="card">
+    <label><span>Loops para virar Mutante (1 loop = 8 s)</span><input type="range" id="loopsParaMutante" min="0.5" max="12" step="0.5"><output></output></label>
+    <label><span>Loops para virar Cósmico</span><input type="range" id="loopsParaCosmico" min="0.5" max="20" step="0.5"><output></output></label>
+    <label><span>Bônus de sinergia (5 tipos no palco)</span><input type="range" id="bonusSinergia" min="1" max="3" step="0.1"><output></output></label>
+    <label><span>Volume geral</span><input type="range" id="volumeGeral" min="0" max="1.5" step="0.05"><output></output></label>
+  </div>
+
+  <h2>Criaturas</h2>
+  <p class="mini">Desligue criaturas da bandeja, ajuste o volume e, se quiser, troque o som sintetizado por um arquivo seu (ex.: <code>som/tumbaloo-1.mp3</code>, um loop de 8 s em 120 BPM). Sem arquivo, o jogo sintetiza o som.</p>
+  <div class="card"><table id="tabela"><thead><tr><th></th><th>Criatura</th><th>Ligada</th><th>Volume</th><th>Ouvir</th><th>Arquivos de som (forma 1, 2, 3)</th></tr></thead><tbody></tbody></table></div>
+
+  <h2>Progresso do jogador</h2>
+  <div class="card">
+    <p id="progresso" class="mini"></p>
+    <div class="acoes">
+      <button id="destravar">Destravar as lendárias</button>
+      <button id="zerar">Zerar a Mutadex</button>
+      <button id="padrao">Voltar ajustes ao padrão</button>
+    </div>
+  </div>
+
+  <h2>Exportar / importar ajustes</h2>
+  <div class="card">
+    <textarea id="json"></textarea>
+    <div class="acoes"><button id="exportar">Exportar</button><button id="importar">Importar</button><span id="msg" class="ok"></span></div>
+  </div>
+</main>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

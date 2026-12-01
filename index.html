@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>MUTABEAT — monte o som, veja as criaturas mutarem</title>
+<meta name="description" content="Jogo musical psicodélico: arraste criaturas alienígenas para o palco, monte o beat e veja cada uma mutar quanto mais tempo toca.">
+<meta name="theme-color" content="#14001f">
+<meta property="og:title" content="MUTABEAT">
+<meta property="og:description" content="Monte o beat com criaturas alienígenas que mutam enquanto tocam.">
+<meta property="og:image" content="img/capa.webp">
+<link rel="icon" href="img/p/tumbaloo-1.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee+Shade&family=Bungee&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="fundo"></canvas>
+<canvas id="palco"></canvas>
+
+<header id="topo" hidden>
+  <div class="logo">MUTA<span>BEAT</span></div>
+  <div class="hud">
+    <div id="relogio" class="relogio" aria-label="Compasso"><i></i><i></i><i></i><i></i></div>
+    <button id="b-mutadex" class="bt" title="Mutadex"><svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span>Mutadex</span></button>
+    <button id="b-gravar" class="bt" title="Gravar o mix"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>Gravar</span></button>
+    <button id="b-pausa" class="bt" title="Pausar"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg><span>Pausar</span></button>
+    <button id="b-limpar" class="bt" title="Tirar todos do palco"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg><span>Limpar</span></button>
+  </div>
+</header>
+
+<div id="dica" hidden></div>
+<div id="avisos"></div>
+
+<nav id="bandeja" hidden aria-label="Criaturas"></nav>
+
+<section id="abertura">
+  <div class="abertura-miolo">
+    <div class="titulo">MUTA<span>BEAT</span></div>
+    <p class="sub">Arraste criaturas alienígenas para o palco e monte o seu som.<br>Quanto mais tempo uma criatura toca, mais ela <b>muta</b>.</p>
+    <div class="trio">
+      <img src="img/p/tumbaloo-1.webp" alt=""><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <img src="img/p/tumbaloo-2.webp" alt=""><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <img src="img/p/tumbaloo-3.webp" alt="">
+    </div>
+    <button id="b-entrar" class="grande">Entrar no transe</button>
+    <p class="mini">Use fone. Toque numa criatura no palco para silenciar; arraste para fora para tirar.</p>
+    <p id="carregando" class="mini"></p>
+  </div>
+</section>
+
+<dialog id="mutadex">
+  <div class="dlg-topo"><h2>Mutadex</h2><button class="fechar" aria-label="Fechar">×</button></div>
+  <p class="mini" id="mdx-resumo"></p>
+  <div id="mdx-grade"></div>
+</dialog>
+
+<a id="baixar-mix" hidden></a>
+<script type="module" src="js/jogo.js"></script>
+</body>
+</html>

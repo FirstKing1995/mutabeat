@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee+Shade&family=Bungee&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <canvas id="fundo"></canvas>
@@ -24,6 +24,7 @@
   <div class="logo">MUTA<span>BEAT</span></div>
   <div class="hud">
     <div id="relogio" class="relogio" aria-label="Compasso"><i></i><i></i><i></i><i></i></div>
+    <button id="b-cenario" class="bt" title="Trocar o cenário"><svg viewBox="0 0 24 24"><path d="M3 20l6-9 4 6 3-4 5 7z"/><circle cx="16" cy="6" r="2"/></svg><span>Auto</span></button>
     <button id="b-mutadex" class="bt" title="Mutadex"><svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span>Mutadex</span></button>
     <button id="b-gravar" class="bt" title="Gravar o mix"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>Gravar</span></button>
     <button id="b-pausa" class="bt" title="Pausar"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg><span>Pausar</span></button>
@@ -58,6 +59,6 @@
 </dialog>
 
 <a id="baixar-mix" hidden></a>
-<script type="module" src="js/jogo.js"></script>
+<script type="module" src="js/jogo.js?v=7"></script>
 </body>
 </html>

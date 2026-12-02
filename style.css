@@ -107,9 +107,10 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 
 @media (max-width: 640px) {
   :root { --bandeja: 96px; }
-  .logo { font-size: 22px; }
+  .logo { font-size: 19px; }
   .bt span { display: none; }
-  .bt { padding: 8px; }
+  .bt { padding: 7px; }
+  .bt svg { width: 18px; height: 18px; }
   .relogio { display: none; }
   .esporo { width: 60px; height: 60px; }
 }

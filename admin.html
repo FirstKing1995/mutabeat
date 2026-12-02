@@ -40,11 +40,12 @@
     <label><span>Loops para virar Mutante (1 loop = 8 s)</span><input type="range" id="loopsParaMutante" min="0.5" max="12" step="0.5"><output></output></label>
     <label><span>Loops para virar Cósmico</span><input type="range" id="loopsParaCosmico" min="0.5" max="20" step="0.5"><output></output></label>
     <label><span>Bônus de sinergia (5 tipos no palco)</span><input type="range" id="bonusSinergia" min="1" max="3" step="0.1"><output></output></label>
+    <label><span>Fonte do som</span><select id="fonteSom" style="background:#22002f;color:#fff;border-radius:8px;padding:6px;font:inherit"><option value="suno">Faixas do Suno (recortadas)</option><option value="sintese">Sintetizador do navegador</option></select></label>
     <label><span>Volume geral</span><input type="range" id="volumeGeral" min="0" max="1.5" step="0.05"><output></output></label>
   </div>
 
   <h2>Criaturas</h2>
-  <p class="mini">Desligue criaturas da bandeja, ajuste o volume e, se quiser, troque o som sintetizado por um arquivo seu (ex.: <code>som/tumbaloo-1.mp3</code>, um loop de 8 s em 120 BPM). Sem arquivo, o jogo sintetiza o som.</p>
+  <p class="mini">Desligue criaturas da bandeja, ajuste o volume e, se quiser, troque o som padrão por outro arquivo (ex.: <code>som/tumbaloo-1.mp3</code>, um loop de 8 s em 120 BPM). Em branco, vale o loop do Suno (ou o sintetizador, se escolhido acima).</p>
   <div class="card"><table id="tabela"><thead><tr><th></th><th>Criatura</th><th>Ligada</th><th>Volume</th><th>Ouvir</th><th>Arquivos de som (forma 1, 2, 3)</th></tr></thead><tbody></tbody></table></div>
 
   <h2>Progresso do jogador</h2>

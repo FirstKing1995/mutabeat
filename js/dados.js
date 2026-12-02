@@ -42,7 +42,8 @@ export const PADRAO = {
   volumeGeral: 0.9,
   volumes: {},           // id -> 0..1.5
   desligados: [],        // ids escondidos da bandeja
-  audio: {},             // 'id-n' -> caminho de arquivo (ex.: som/tumbaloo-1.mp3)
+  fonteSom: 'suno',      // 'suno' = loops recortados das faixas do Suno (som/loops.json); 'sintese' = sintetizador
+  audio: {},             // 'id-n' -> caminho de arquivo que substitui o padrão (ex.: som/tumbaloo-1.mp3)
 };
 
 export function lerConfig() {
@@ -55,3 +56,11 @@ export function lerMutadex() {
   try { return JSON.parse(localStorage.getItem('mutabeat-mutadex') || '{}'); } catch { return {}; }
 }
 export function salvarMutadex(m) { localStorage.setItem('mutabeat-mutadex', JSON.stringify(m)); }
+
+export async function mapaDeSom(cfg) {
+  let base = {};
+  if (cfg.fonteSom !== 'sintese') {
+    try { base = await fetch('som/loops.json').then(r => r.json()); } catch { base = {}; }
+  }
+  return { ...base, ...(cfg.audio || {}) };
+}

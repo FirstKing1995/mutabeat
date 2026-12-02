@@ -1,10 +1,12 @@
-import { ELENCO, TIPOS, PADRAO, lerConfig, salvarConfig, lerMutadex, salvarMutadex } from './dados.js';
+import { ELENCO, TIPOS, PADRAO, lerConfig, salvarConfig, lerMutadex, salvarMutadex, mapaDeSom } from './dados.js';
 import { renderizar } from './sintese.js';
 
 const cfg = lerConfig();
 const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 const msg = t => { $('#msg').textContent = t; setTimeout(() => $('#msg').textContent = '', 2500); };
+
+const fonte = $('#fonteSom'); fonte.value = cfg.fonteSom; fonte.onchange = () => { cfg.fonteSom = fonte.value; salvarConfig(cfg); };
 
 for (const k of ['loopsParaMutante', 'loopsParaCosmico', 'bonusSinergia', 'volumeGeral']) {
   const el = $('#' + k), out = el.nextElementSibling;
@@ -16,7 +18,7 @@ let ctx = null, tocando = null;
 async function ouvir(c, forma) {
   ctx ||= new AudioContext();
   tocando?.stop();
-  const caminho = cfg.audio[`${c.id}-${forma}`];
+  const caminho = (await mapaDeSom(cfg))[`${c.id}-${forma}`];
   let buf;
   try { buf = caminho ? await fetch(caminho).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)) : null; } catch { buf = null; }
   buf ||= await renderizar(c.id, forma, c.tipo);

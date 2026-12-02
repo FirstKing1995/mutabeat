@@ -1,6 +1,7 @@
-import { ELENCO, TIPOS, FORMAS, SEG_LOOP, lerConfig, lerMutadex, salvarMutadex } from './dados.js';
+import { ELENCO, TIPOS, FORMAS, SEG_LOOP, lerConfig, lerMutadex, salvarMutadex, mapaDeSom } from './dados.js';
 import { Motor } from './audio.js';
-import { criarFundo } from './fundo.js';
+import { criarFundo } from './fundo.js?v=6';
+import { criarBichos } from './bichos.js?v=6';
 
 const $ = s => document.querySelector(s);
 const cfg = lerConfig();
@@ -9,7 +10,8 @@ const elenco = ELENCO.filter(c => !cfg.desligados.includes(c.id));
 const porId = Object.fromEntries(ELENCO.map(c => [c.id, c]));
 const N_CAPSULAS = 7;
 
-let motor = null, fundo = null;
+let motor = null, fundo = null, bichos = null;
+const fila = []; // criaturas do quadro, desenhadas juntas no WebGL
 const palco = $('#palco'), g = palco.getContext('2d');
 const imgs = {};
 const criaturas = [];            // no palco
@@ -42,7 +44,8 @@ function medir() {
   const tam = Math.min(retrato ? W / 4.2 : W / 7.6, util / (linhas.length * 1.25), 230);
   capsulas = [];
   linhas.forEach((n, li) => {
-    const y = 70 + util * (linhas.length === 1 ? 0.78 : li === 0 ? 0.6 : 0.95);
+    const fundoFila = 70 + util - 66; // espaço para nome e forma embaixo da cápsula
+    const y = linhas.length === 1 ? Math.min(70 + util * 0.78, fundoFila) : li === 0 ? fundoFila - tam * 1.4 : fundoFila;
     for (let i = 0; i < n; i++) {
       const x = W / 2 + (i - (n - 1) / 2) * (W / (n + (retrato ? 0.3 : 0.6)));
       capsulas.push({ x, y, tam });
@@ -259,6 +262,18 @@ function desenharCriatura(c, t, fase) {
   sx *= surge * (1 + muta * 0.25); sy *= surge * (1 + muta * 0.25);
 
   const base = k.y;
+  const hue = c.mudo ? 0 : (c.forma === 3 || transe > 0.5) ? (Math.sin(t * 0.8) * 40 + transe * t * 60) * Math.PI / 180 : 0;
+  if (bichos) {
+    const raio = k.tam * (0.55 + n * 0.35 + (c.forma - 1) * 0.12 + muta * 0.6);
+    const au = g.createRadialGradient(k.x, base - h * 0.5, 0, k.x, base - h * 0.5, raio);
+    au.addColorStop(0, cor + (c.mudo ? '22' : 'aa')); au.addColorStop(1, cor + '00');
+    g.fillStyle = au; g.beginPath(); g.arc(k.x, base - h * 0.5, raio, 0, Math.PI * 2); g.fill();
+    const nasce = surge * (1 + muta * 0.25);
+    fila.push({ c, im, chave: `${c.id}-${c.forma}`, x: k.x, y: base, w, h, nivel: c.mudo ? 0 : n,
+      alfa: c.mudo ? 0.45 : 1, cinza: c.mudo ? 1 : 0, matiz: hue, flash: muta * 0.7,
+      sx: nasce, sy: nasce, dx: (Math.random() - 0.5) * prestes * 6, dy: 0, wob: muta * 0.03 + prestes * 0.01 });
+    return;
+  }
   g.save();
   g.globalAlpha = c.mudo ? 0.35 : 1;
   // aura
@@ -350,13 +365,20 @@ function quadro() {
   const cosm = criaturas.filter(c => c.forma === 3).length;
   const alvoTranse = cosm >= 5 || criaturas.some(c => c.id === 'nebula' && c.forma === 3) ? 1 : 0;
   transe += (alvoTranse - transe) * 0.02;
-  fundo?.desenhar(t, bandas.grave, bandas.agudo, inten, transe);
+  fundo?.desenhar(t, bandas.grave, bandas.agudo, inten, transe, criaturas.length ? Math.pow(1 - (fase % 1), 4) * Math.min(1, bandas.grave * 2) : 0);
 
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.clearRect(0, 0, W, H);
   if (tremor > 0.2) { g.translate((Math.random() - 0.5) * tremor, (Math.random() - 0.5) * tremor); tremor *= 0.9; }
   capsulas.forEach((_, i) => desenharCapsula(i, t, fase));
-  [...criaturas].sort((a, b) => capsulas[a.cap].y - capsulas[b.cap].y).forEach(c => desenharCriatura(c, t, fase));
+  fila.length = 0;
+  const ordem = [...criaturas].sort((a, b) => capsulas[a.cap].y - capsulas[b.cap].y);
+  ordem.forEach(c => desenharCriatura(c, t, fase));
+  if (bichos && fila.length) {
+    bichos.desenhar(fila, W, H, DPR, t, fase);
+    g.drawImage(bichos.canvas, 0, 0, W, H);
+  }
+  if (bichos) ordem.forEach(c => { if (c.mudo) { const k = capsulas[c.cap]; desenharMudo(k.x, k.y - k.tam * [0.74, 0.95, 1.15][c.forma - 1] - 14); } });
   desenharParticulas();
   const tempo = Math.floor(fase) % 4;
   pontos.forEach((p, i) => p.classList.toggle('on', i === tempo && criaturas.length > 0));
@@ -397,6 +419,13 @@ palco.addEventListener('pointerdown', ev => {
 });
 
 // ---------- botões ----------
+const NOMES_CENARIO = ['Auto', 'Pântano', 'Templo', 'Portal'];
+$('#b-cenario').onclick = () => {
+  if (!fundo) return;
+  const n = (fundo.escolha + 1) % 4; fundo.escolher(n);
+  $('#b-cenario span').textContent = NOMES_CENARIO[n];
+  aviso(n ? `Cenário: ${NOMES_CENARIO[n]}` : 'Cenário automático: muda conforme o palco esquenta.');
+};
 $('#b-limpar').onclick = () => { [...criaturas].forEach(tirar); };
 $('#b-pausa').onclick = async () => {
   pausado = !pausado; await motor.pausar(pausado);
@@ -444,17 +473,18 @@ addEventListener('keydown', e => {
 });
 
 // ---------- início ----------
-window.__mutabeat = { motor: () => motor, criaturas }; // inspeção nos testes
+window.__mutabeat = { motor: () => motor, criaturas, bichos: () => bichos, fundo: () => fundo }; // inspeção nos testes
 addEventListener('resize', medir);
 medir();
 fundo = criarFundo($('#fundo'));
+criarBichos().then(b => { bichos = b; }).catch(e => console.warn('bichos', e));
 requestAnimationFrame(quadro);
 const pronto = carregarImagens();
 
 $('#b-entrar').onclick = async () => {
   const b = $('#b-entrar'); b.disabled = true; $('#carregando').textContent = 'Acordando as criaturas...';
   motor = new Motor();
-  motor.arquivos = cfg.audio || {};
+  motor.arquivos = await mapaDeSom(cfg);
   motor.volumeGeral(cfg.volumeGeral);
   await motor.iniciar();
   await pronto;

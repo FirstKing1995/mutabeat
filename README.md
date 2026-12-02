@@ -9,7 +9,8 @@ Jogo musical psicodélico no navegador. Arraste criaturas alienígenas para as c
 - O anel embaixo de cada criatura mostra a energia até a próxima mutação (padrão: 3 loops para Mutante, mais 5 para Cósmico; 1 loop = 8 s).
 - **Sinergia:** com os 5 tipos de som no palco (Ritmo, Grave, Melodia, Vozes, Efeitos), todos mutam 50% mais rápido.
 - **Lendárias:** Olhozão aparece quando 3 criaturas estão na forma Cósmica ao mesmo tempo; Nébula, quando os 5 tipos estão Cósmicos juntos.
-- **Transe:** com 5 Cósmicos no palco, o fundo entra em transe.
+- **Transe:** com 5 Cósmicos no palco, o fundo vai para o portal cósmico e entra em transe.
+- **Cenário:** o botão de paisagem alterna entre automático, pântano, templo e portal.
 - **Gravar:** grava o mix (até 3 min) e baixa o arquivo.
 - **Mutadex:** coleção das formas já descobertas (fica salva no navegador).
 
@@ -20,8 +21,9 @@ Jogo musical psicodélico no navegador. Arraste criaturas alienígenas para as c
 ## Técnica
 
 - HTML, CSS e JS puros (módulos ES), sem build e sem servidor.
-- Áudio: Web Audio. Os 36 loops (12 criaturas x 3 formas) são sintetizados no navegador (`js/sintese.js`), todos em 120 BPM e lá menor, presos a um relógio único (`js/audio.js`), então qualquer combinação fica no tempo.
-- Fundo: shader WebGL que reage ao grave do mix (`js/fundo.js`).
+- Áudio: Web Audio. As 10 criaturas comuns tocam loops recortados de faixas do Suno (`som/`, 30 arquivos de 8 s em 120 BPM, mesmo tom); as lendárias e o modo "sintetizador" usam `js/sintese.js`. Tudo preso a um relógio único (`js/audio.js`), então qualquer combinação fica no tempo.
+- Cenários: três pinturas do Gemini (pântano, templo de cristal, portal cósmico) animadas num shader WebGL (`js/fundo.js`): o céu ondula, a câmera respira com o grave, a galáxia do portal gira, estrelas piscam. Troca sozinho conforme o palco esquenta (ou pelo botão de cenário).
+- Animação das criaturas: `js/bichos.js` deforma cada arte numa malha WebGL usando as marcas de `js/rigs.json` (olhos, bocas, tentáculos, braços, asas). Olhos piscam e saltam no tempo, bocas abrem com o volume, e de vez em quando cada criatura faz uma loucura no compasso (pirueta, salto, grito, derreter, espelho, gigante, cabeçada, glitch).
 - Criaturas: arte gerada no Gemini em folhas 3x3 e recortada por `tools/recortar.py` (fora deste repositório).
 
 ## Rodar local

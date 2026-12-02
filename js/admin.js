@@ -30,7 +30,7 @@ async function ouvir(c, forma) {
 const corpo = $('#tabela tbody');
 for (const c of ELENCO) {
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td><img src="img/p/${c.id}-2.webp" alt=""></td>
+  tr.innerHTML = `<td><img src="img/v/${c.id}-2.webp" alt=""></td>
     <td><b style="color:${TIPOS[c.tipo].cor}">${c.nome}</b><br><span class="mini">${TIPOS[c.tipo].nome}</span></td>
     <td><input type="checkbox" ${cfg.desligados.includes(c.id) ? '' : 'checked'}></td>
     <td><input type="range" min="0" max="1.5" step="0.05" value="${+(cfg.volumes[c.id] ?? 1)}"></td>

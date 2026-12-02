@@ -1,7 +1,7 @@
 import { ELENCO, TIPOS, FORMAS, SEG_LOOP, lerConfig, lerMutadex, salvarMutadex, mapaDeSom } from './dados.js';
-import { Motor } from './audio.js';
+import { Motor } from './audio.js?v=8';
 import { criarFundo } from './fundo.js?v=6';
-import { criarBichos } from './bichos.js?v=6';
+import { criarVetor, SILENCIO } from './vetor.js?v=2';
 
 const $ = s => document.querySelector(s);
 const cfg = lerConfig();
@@ -10,26 +10,15 @@ const elenco = ELENCO.filter(c => !cfg.desligados.includes(c.id));
 const porId = Object.fromEntries(ELENCO.map(c => [c.id, c]));
 const N_CAPSULAS = 7;
 
-let motor = null, fundo = null, bichos = null;
-const fila = []; // criaturas do quadro, desenhadas juntas no WebGL
+let motor = null, fundo = null;
+const vetor = criarVetor(); // criaturas em vetor, animadas por física e pelo som de cada loop
+let antesQuadro = performance.now() / 1000;
 const palco = $('#palco'), g = palco.getContext('2d');
-const imgs = {};
 const criaturas = [];            // no palco
 let proxSlot = 1, decidida = -1, pausado = false, tremor = 0, transe = 0;
 const particulas = [];
 let capsulas = [];
 let W = 0, H = 0, DPR = 1;
-
-// ---------- imagens ----------
-function carregarImagens() {
-  const lista = [];
-  for (const c of ELENCO) for (let f = 1; f <= 3; f++) {
-    const im = new Image(); im.src = `img/p/${c.id}-${f}.webp`;
-    imgs[`${c.id}-${f}`] = im;
-    lista.push(im.decode().catch(() => {}));
-  }
-  return Promise.all(lista);
-}
 
 // ---------- layout ----------
 function medir() {
@@ -67,7 +56,7 @@ function montarBandeja() {
       e.className = 'esporo'; e.dataset.id = c.id; e.title = `${c.nome} — ${c.desc}`;
       e.style.setProperty('--c', TIPOS[t].cor); e.style.setProperty('--c2', TIPOS[t].cor + '33');
       const melhor = mdx.visto[c.id] || 1;
-      e.innerHTML = `<img src="img/p/${c.id}-1.webp" alt="${c.nome}">${melhor > 1 ? `<span class="forma">${FORMAS[melhor - 1]}</span>` : ''}`;
+      e.innerHTML = `<img src="img/v/${c.id}-1.webp" alt="${c.nome}">${melhor > 1 ? `<span class="forma">${FORMAS[melhor - 1]}</span>` : ''}`;
       e.addEventListener('pointerdown', ev => arrastarEsporo(ev, c));
       grp.querySelector('.grupo-itens').appendChild(e);
     }
@@ -88,7 +77,7 @@ function arrastarEsporo(ev, c) {
     if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) {
       moveu = true;
       fant = document.createElement('div'); fant.className = 'fantasma';
-      fant.innerHTML = `<img src="img/p/${c.id}-1.webp" alt="">`; document.body.appendChild(fant);
+      fant.innerHTML = `<img src="img/v/${c.id}-1.webp" alt="">`; document.body.appendChild(fant);
     }
     if (fant) { fant.style.left = e.clientX + 'px'; fant.style.top = e.clientY + 'px'; alvo = capsulaPerto(e.clientX, e.clientY); }
   };
@@ -217,40 +206,17 @@ function mostrarDica(txt) { const d = $('#dica'); d.textContent = txt; d.hidden 
 function esconderDica() {
   $('#dica').hidden = true; clearTimeout(dicaTimer);
   if (!localStorage.getItem('mutabeat-dica2')) {
-    dicaTimer = setTimeout(() => { mostrarDica('Toque numa criatura no palco para silenciar. Deixe tocando para ela mutar.'); localStorage.setItem('mutabeat-dica2', '1'); setTimeout(() => $('#dica').hidden = true, 7000); }, 2500);
+    dicaTimer = setTimeout(() => { mostrarDica('Toque numa criatura no palco para ela voltar para a bandeja. Deixe tocando para ela mutar.'); localStorage.setItem('mutabeat-dica2', '1'); setTimeout(() => $('#dica').hidden = true, 7000); }, 2500);
   }
 }
 
 // ---------- desenho ----------
-function desenharImagem(im, x, y, w, h, onda, t) {
-  // fatias horizontais com deslocamento senoidal: o corpo "derrete" no ritmo
-  const fat = 14, sh = im.naturalHeight / fat, dh = h / fat;
-  for (let i = 0; i < fat; i++) {
-    const dx = Math.sin(i * 0.7 + t * 5) * onda * (i / fat);
-    g.drawImage(im, 0, i * sh, im.naturalWidth, sh + 1, x + dx, y + i * dh, w, dh + 1);
-  }
-}
-
-function desenharCriatura(c, t, fase) {
+function desenharCriatura(c, t, fase, dt) {
   const k = capsulas[c.cap]; if (!k) return;
-  const im = imgs[`${c.id}-${c.forma}`]; if (!im || !im.naturalWidth) return;
-  const cor = TIPOS[c.tipo].cor;
+  const T = TIPOS[c.tipo], cor = T.cor;
   c.nivel += (motor.nivel(c.slot) - c.nivel) * 0.35;
   const n = c.nivel;
-  const batida = Math.pow(1 - (fase % 1), 3);
-  const meia = Math.pow(1 - ((fase / 2) % 1), 2);
-  const altura = k.tam * [0.74, 0.95, 1.15][c.forma - 1];
-  const esc = Math.min(altura / im.naturalHeight, k.tam * 1.25 / im.naturalWidth);
-  let w = im.naturalWidth * esc, h = im.naturalHeight * esc;
-  let sx = 1, sy = 1, dy = 0, dx = 0, rot = 0;
-  switch (c.tipo) {
-    case 'ritmo': dy = -batida * 14 * (n + 0.3); sy = 1 + batida * 0.08; sx = 1 - batida * 0.05; break;
-    case 'grave': sx = 1 + meia * 0.1 * (n + 0.4); sy = 1 - meia * 0.07 * (n + 0.4); break;
-    case 'melodia': rot = Math.sin(fase * Math.PI / 2) * 0.08; dy = Math.sin(fase * Math.PI / 2) * 8 - 6; break;
-    case 'vozes': sy = 1 + n * 0.2; sx = 1 - n * 0.06; rot = Math.sin(t * 2) * 0.04; break;
-    case 'efeitos': dx = (Math.random() - 0.5) * n * 10; rot = (Math.random() - 0.5) * n * 0.08; break;
-    case 'lenda': dy = Math.sin(t * 1.5) * 10 - 10; rot = Math.sin(t) * 0.05; sx = sy = 1 + n * 0.08; break;
-  }
+  const h = k.tam * 0.98;
   // nascimento e mutação: pulo e brilho
   const idade = (performance.now() - c.nascer) / 1000;
   const surge = Math.min(1, idade * 3);
@@ -258,38 +224,22 @@ function desenharCriatura(c, t, fase) {
   const muta = desdeMuta >= 0 && desdeMuta < 0.9 ? 1 - desdeMuta / 0.9 : 0;
   const prog = progresso(c);
   const prestes = c.forma < 3 && prog > 0.88 && !c.mudo ? (prog - 0.88) / 0.12 : 0;
-  dx += (Math.random() - 0.5) * prestes * 6;
-  sx *= surge * (1 + muta * 0.25); sy *= surge * (1 + muta * 0.25);
-
-  const base = k.y;
-  const hue = c.mudo ? 0 : (c.forma === 3 || transe > 0.5) ? (Math.sin(t * 0.8) * 40 + transe * t * 60) * Math.PI / 180 : 0;
-  if (bichos) {
-    const raio = k.tam * (0.55 + n * 0.35 + (c.forma - 1) * 0.12 + muta * 0.6);
-    const au = g.createRadialGradient(k.x, base - h * 0.5, 0, k.x, base - h * 0.5, raio);
-    au.addColorStop(0, cor + (c.mudo ? '22' : 'aa')); au.addColorStop(1, cor + '00');
-    g.fillStyle = au; g.beginPath(); g.arc(k.x, base - h * 0.5, raio, 0, Math.PI * 2); g.fill();
-    const nasce = surge * (1 + muta * 0.25);
-    fila.push({ c, im, chave: `${c.id}-${c.forma}`, x: k.x, y: base, w, h, nivel: c.mudo ? 0 : n,
-      alfa: c.mudo ? 0.45 : 1, cinza: c.mudo ? 1 : 0, matiz: hue, flash: muta * 0.7,
-      sx: nasce, sy: nasce, dx: (Math.random() - 0.5) * prestes * 6, dy: 0, wob: muta * 0.03 + prestes * 0.01 });
-    return;
-  }
-  g.save();
-  g.globalAlpha = c.mudo ? 0.35 : 1;
+  const base = k.y, alt = h * [0.8, 0.92, 1][c.forma - 1];
   // aura
   const raio = k.tam * (0.55 + n * 0.35 + (c.forma - 1) * 0.12 + muta * 0.6);
-  const au = g.createRadialGradient(k.x, base - h * 0.5, 0, k.x, base - h * 0.5, raio);
+  const au = g.createRadialGradient(k.x, base - alt * 0.5, 0, k.x, base - alt * 0.5, raio);
   au.addColorStop(0, cor + (c.mudo ? '22' : 'aa')); au.addColorStop(1, cor + '00');
-  g.fillStyle = au; g.beginPath(); g.arc(k.x, base - h * 0.5, raio, 0, Math.PI * 2); g.fill();
-  g.translate(k.x + dx, base + dy);
-  g.rotate(rot); g.scale(sx, sy);
-  if (c.mudo) g.filter = 'grayscale(1)';
-  else if (c.forma === 3 || transe > 0.5) g.filter = `hue-rotate(${Math.sin(t * 0.8) * 40 + transe * t * 60}deg) saturate(1.3)`;
-  desenharImagem(im, -w / 2, -h, w, h, 1.5 + n * 6 + (c.forma - 1) * 1.5 + muta * 14, t);
-  g.filter = 'none';
-  if (muta > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = muta * 0.8; g.drawImage(im, -w / 2, -h, w, h); }
+  g.fillStyle = au; g.beginPath(); g.arc(k.x, base - alt * 0.5, raio, 0, Math.PI * 2); g.fill();
+  g.save();
+  const esc = surge * (1 + muta * 0.12);
+  g.translate(k.x + (Math.random() - 0.5) * prestes * 6, base); g.scale(esc, esc); g.translate(-k.x, -base);
+  if (c.mudo) { g.globalAlpha = 0.45; g.filter = 'grayscale(1)'; }
+  else if (transe > 0.5) g.filter = `hue-rotate(${Math.sin(t * 0.8) * 40 + transe * t * 60}deg)`;
+  // mudo: a criatura para de tocar (loop sem golpes)
+  vetor.desenhar(g, c, k.x, base, h, { an: c.mudo ? SILENCIO : motor.analise(c.id, c.forma), tl: motor.posLoop(), t, dt, fase, cor, cor2: T.cor2, inst: W < H ? 0.62 : 0.78 });
   g.restore();
-  if (c.mudo) desenharMudo(k.x, base - h - 14);
+  if (muta > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = muta * 0.6; const b = g.createRadialGradient(k.x, base - alt * 0.5, 0, k.x, base - alt * 0.5, alt * 0.8); b.addColorStop(0, '#ffffff'); b.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = b; g.fillRect(k.x - alt, base - alt * 1.4, alt * 2, alt * 1.6); g.restore(); }
+  if (c.mudo) desenharMudo(k.x, base - alt - 14);
 }
 
 function desenharMudo(x, y) {
@@ -371,14 +321,9 @@ function quadro() {
   g.clearRect(0, 0, W, H);
   if (tremor > 0.2) { g.translate((Math.random() - 0.5) * tremor, (Math.random() - 0.5) * tremor); tremor *= 0.9; }
   capsulas.forEach((_, i) => desenharCapsula(i, t, fase));
-  fila.length = 0;
+  const dt = Math.min(0.05, t - antesQuadro); antesQuadro = t;
   const ordem = [...criaturas].sort((a, b) => capsulas[a.cap].y - capsulas[b.cap].y);
-  ordem.forEach(c => desenharCriatura(c, t, fase));
-  if (bichos && fila.length) {
-    bichos.desenhar(fila, W, H, DPR, t, fase);
-    g.drawImage(bichos.canvas, 0, 0, W, H);
-  }
-  if (bichos) ordem.forEach(c => { if (c.mudo) { const k = capsulas[c.cap]; desenharMudo(k.x, k.y - k.tam * [0.74, 0.95, 1.15][c.forma - 1] - 14); } });
+  ordem.forEach(c => desenharCriatura(c, t, fase, dt));
   desenharParticulas();
   const tempo = Math.floor(fase) % 4;
   pontos.forEach((p, i) => p.classList.toggle('on', i === tempo && criaturas.length > 0));
@@ -402,14 +347,14 @@ palco.addEventListener('pointerdown', ev => {
     if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 14) {
       moveu = true;
       fant = document.createElement('div'); fant.className = 'fantasma';
-      fant.innerHTML = `<img src="img/p/${c.id}-${c.forma}.webp" alt="">`; document.body.appendChild(fant);
+      fant.innerHTML = `<img src="img/v/${c.id}-${c.forma}.webp" alt="">`; document.body.appendChild(fant);
     }
     if (fant) { fant.style.left = e.clientX + 'px'; fant.style.top = e.clientY + 'px'; }
   };
   const soltar = e => {
     removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar);
     fant?.remove();
-    if (!moveu) { c.mudo = !c.mudo; motor.silenciar(c.slot, c.mudo); return; }
+    if (!moveu) { tirar(c); return; }
     const cap = capsulaPerto(e.clientX, e.clientY, true);
     if (cap != null) { c.cap = cap; return; }
     if (criaturaEm(e.clientX, e.clientY) === c) return;
@@ -459,7 +404,7 @@ $('#b-mutadex').onclick = () => {
     const melhor = mdx.visto[c.id] || 0; total += 3; achadas += melhor;
     const d = document.createElement('div'); d.className = 'ficha'; d.style.setProperty('--c', TIPOS[c.tipo].cor);
     d.innerHTML = `<h3>${livre ? c.nome : '???'}</h3><p>${livre ? c.desc : c.segredo}</p><div class="formas">${[1, 2, 3].map(f =>
-      `<div class="${f > melhor ? 'oculto' : ''}"><img src="img/p/${c.id}-${f}.webp" alt=""><small>${f <= melhor ? FORMAS[f - 1] : '?'}</small></div>`).join('')}</div>`;
+      `<div class="${f > melhor ? 'oculto' : ''}"><img src="img/v/${c.id}-${f}.webp" alt=""><small>${f <= melhor ? FORMAS[f - 1] : '?'}</small></div>`).join('')}</div>`;
     grade.appendChild(d);
   }
   $('#mdx-resumo').textContent = `${achadas} de ${total} formas descobertas. Deixe as criaturas tocando para revelar as outras.`;
@@ -473,13 +418,12 @@ addEventListener('keydown', e => {
 });
 
 // ---------- início ----------
-window.__mutabeat = { motor: () => motor, criaturas, bichos: () => bichos, fundo: () => fundo }; // inspeção nos testes
+window.__mutabeat = { motor: () => motor, criaturas, fundo: () => fundo }; // inspeção nos testes
 addEventListener('resize', medir);
 medir();
 fundo = criarFundo($('#fundo'));
-criarBichos().then(b => { bichos = b; }).catch(e => console.warn('bichos', e));
 requestAnimationFrame(quadro);
-const pronto = carregarImagens();
+const pronto = Promise.resolve();
 
 $('#b-entrar').onclick = async () => {
   const b = $('#b-entrar'); b.disabled = true; $('#carregando').textContent = 'Acordando as criaturas...';

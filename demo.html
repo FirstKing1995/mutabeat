@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MUTABEAT: galeria em vetor</title>
+<style>
+  body { margin: 0; background: #14001f; color: #fff; font: 15px system-ui, sans-serif; }
+  header { padding: 14px 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0 12px 0 0; }
+  button { background: #2b1047; color: #fff; border: 2px solid #6b3aa8; border-radius: 10px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  button.on { background: #ff7a1a; border-color: #ffd23f; color: #1b0d26; font-weight: 700; }
+  main { display: flex; gap: 16px; padding: 0 18px 18px; flex-wrap: wrap; }
+  section { flex: 1 1 420px; max-width: 720px; margin: 0 auto; }
+  h2 { font-size: 15px; margin: 6px 0; color: #ffd23f; }
+  p { margin: 4px 0 10px; color: #cdb8e8; font-size: 13px; }
+  canvas { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 16px; background: radial-gradient(circle at 50% 70%, #3c1466, #14001f 75%); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Galeria</h1>
+  <button id="tocar">Tocar</button>
+  <button data-f="1" class="on">Larva</button><button data-f="2">Mutante</button><button data-f="3">Cósmico</button>
+</header>
+<nav id="bichos" style="display:flex;gap:6px;flex-wrap:wrap;padding:0 18px 10px"></nav>
+<main><section><canvas id="b"></canvas></section></main>
+<script type="module" src="js/demo.js?v=3"></script>
+</body>
+</html>

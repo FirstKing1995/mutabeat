@@ -1,6 +1,7 @@
 // Motor de áudio: um relógio único, todos os loops presos à mesma grade de 8 s.
 import { SEG_LOOP, SEG_TEMPO } from './dados.js';
 import { renderizar, vinhetaMutacao } from './sintese.js';
+import { analisar } from './analise.js?v=1';
 
 const SEG_COMPASSO = SEG_TEMPO * 4;
 
@@ -16,6 +17,7 @@ export class Motor {
     this.gravacao = this.ctx.createMediaStreamDestination();
     this.comp.connect(this.gravacao);
     this.cache = new Map();        // 'id-forma' -> Promise<AudioBuffer>
+    this.analises = new Map();     // 'id-forma' -> análise do loop (golpes e envelopes), pronta para a animação
     this.faixas = new Map();       // slot -> { fonte, ganho, anal, id, forma }
     this.t0 = null;
     this.arquivos = {};            // 'id-forma' -> caminho, vindo do admin
@@ -45,8 +47,17 @@ export class Motor {
             .catch(() => renderizar(id, forma, tipo))
         : renderizar(id, forma, tipo);
       this.cache.set(k, p);
+      p.then(b => { try { this.analises.set(k, analisar(b)); } catch (e) { console.warn('analise', k, e); } });
     }
     return this.cache.get(k);
+  }
+  analise(id, forma) { return this.analises.get(id + '-' + forma) || null; }
+  // onde o loop está agora (s), contando o atraso da saída de som para a imagem casar com o que se ouve
+  posLoop() {
+    if (this.t0 == null) return 0;
+    const atraso = (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0);
+    const x = this.agora() - atraso - this.t0;
+    return ((x % SEG_LOOP) + SEG_LOOP) % SEG_LOOP;
   }
 
   _fonte(buf, quando, ganhoAlvo, destino) {

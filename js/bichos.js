@@ -99,6 +99,9 @@ const sino = x => Math.sin(Math.PI * Math.min(1, Math.max(0, x)));
 
 export async function criarBichos() {
   const rigs = await fetch('js/rigs.json?v=3').then(r => r.json()).catch(() => ({}));
+  // bonecos: arte sem braços e sem rosto; olhos, boca e braços são desenhados por boneco.js, aqui só o corpo
+  const bonecos = await fetch('js/bonecos.json?v=1').then(r => r.json()).catch(() => ({}));
+  for (const [k, r] of Object.entries(bonecos)) rigs['b:' + k] = { olhos: [], bocas: [], partes: r.partes || [] };
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true });
   if (!gl) return null;
@@ -129,6 +132,7 @@ export async function criarBichos() {
   // texturas: a arte vai para um quadrado 512 (potência de 2) para ter mipmaps e ficar lisa em qualquer tamanho
   const texturas = new Map();
   function textura(chave, im) {
+    chave = im.src;
     if (texturas.has(chave)) return texturas.get(chave);
     const cv = document.createElement('canvas'); cv.width = cv.height = 512;
     cv.getContext('2d').drawImage(im, 0, 0, 512, 512);
@@ -163,7 +167,7 @@ export async function criarBichos() {
     const batida = Math.pow(1 - (fase % 1), 3);
     const contra = Math.pow(1 - ((fase + 0.5) % 1), 3);
     const meia = Math.pow(1 - ((fase / 2) % 1), 2);
-    const p = { sx: 1, sy: 1, rot: 0, dx: 0, dy: 0, derrete: 0, glitch: 0, wob: 0.004 + n * 0.012, olhos: [], bocas: [], partes: [], gritar: 0, pulo: 0 };
+    const p = { sx: 1, sy: 1, rot: 0, dx: 0, dy: 0, derrete: 0, glitch: 0, wob: 0.004 + n * 0.012, olhos: [], bocas: [], partes: [], gritar: 0, pulo: 0, loucura: null, lq: 0 };
     const tam = c.tamPx;
     // corpo: cada tipo de som dança de um jeito
     const respira = Math.sin(t * 2.2 + s.fase0) * 0.015;
@@ -191,7 +195,8 @@ export async function criarBichos() {
     if (s.loucura) {
       const L = s.loucura, q = (fase - L.ini) / L.dur;
       if (q >= 1 || q < 0 || c.mudo) s.loucura = null;
-      else switch (L.tipo) {
+      else { p.loucura = L.tipo; p.lq = q; }
+      if (s.loucura) switch (L.tipo) {
         case 'pirueta': p.rot += ease(q) * Math.PI * 2 * (L.ini % 8 ? 1 : -1); p.dy -= sino(q) * tam * 0.12; break;
         case 'salto': { const h = sino(q); p.dy -= h * tam * 0.55; p.sy *= 1 + 0.22 * Math.cos(q * Math.PI * 2) * (1 - h * 0.5); p.sx *= 1 - 0.12 * Math.cos(q * Math.PI * 2); p.gritar = h * 0.6; break; }
         case 'treme': p.dx += Math.sin(t * 70) * tam * 0.035 * sino(q); p.rot += Math.sin(t * 53) * 0.08 * sino(q); p.pulo = sino(q) * 0.45; p.gritar = sino(q) * 0.8; break;
@@ -276,15 +281,16 @@ export async function criarBichos() {
   return {
     canvas,
     // lista: [{c, im, chave, x, y, w, h, nivel, alfa, cinza, matiz, flash, sx, sy, dx, dy}]
-    desenhar(lista, W, H, DPR, t, fase) {
+    // depois(it, T): chamado logo após cada corpo, com a transformação usada (para o boneco desenhar por cima)
+    desenhar(lista, W, H, DPR, t, fase, depois) {
       const cw = Math.round(W * DPR), ch = Math.round(H * DPR);
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
-      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(U.tela, W, H); gl.uniform1f(U.t, t);
       for (const it of lista) {
         const c = it.c;
-        const rig = rigs[it.chave] || { olhos: [], bocas: [], partes: [] };
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        const rig = rigs[it.boneco ? 'b:' + it.chave : it.chave] || { olhos: [], bocas: [], partes: [] };
         c.tamPx = it.h;
         const a = animar(c, rig, t, fase, it.nivel);
         gl.bindTexture(gl.TEXTURE_2D, textura(it.chave, it.im));
@@ -304,6 +310,7 @@ export async function criarBichos() {
         gl.uniform1f(U.alfa, it.alfa); gl.uniform1f(U.cinza, it.cinza); gl.uniform1f(U.matiz, it.matiz);
         gl.uniform1f(U.flash, it.flash); gl.uniform1f(U.glitch, a.glitch);
         gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+        depois?.(it, { sx: a.sx * it.sx, sy: a.sy * it.sy, rot: a.rot, dx: a.dx + it.dx, dy: a.dy + it.dy, derrete: a.derrete, wob: a.wob + it.wob, loucura: a.loucura, lq: a.lq });
       }
     },
   };

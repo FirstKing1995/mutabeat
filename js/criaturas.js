@@ -2,7 +2,8 @@
 // Cada espécie tem corpo próprio (3 formas que evoluem) e um instrumento que ela toca de verdade:
 // a análise do loop diz quando vem cada golpe, a altura da nota (brilho) e o volume (envelope).
 import { valor } from './analise.js?v=1';
-import { TINTA, TAU, lerp, clamp, suave, Mola, Mola2, Corda, traco, bola, olho, boca, braco, mao, particulas, bater } from './vetor-base.js?v=1';
+import { INST_CORPO, especiesCorpo } from './corpo-instrumento.js?v=2';
+import { TINTA, TAU, lerp, clamp, suave, Mola, Mola2, Corda, traco, bola, olho, boca, canto, braco, mao, particulas, bater } from './vetor-base.js?v=2';
 
 const perto = (alvo, atual) => atual + Math.atan2(Math.sin(alvo - atual), Math.cos(alvo - atual));
 const hsl = (h, s = 90, l = 65) => `hsl(${h},${s}%,${l}%)`;
@@ -51,10 +52,16 @@ function pintar(ctx, caminho, cor, op = {}) {
   if (op.brilho) { g.shadowColor = op.brilho; g.shadowBlur = h * (0.06 + s.pulso * 0.08); }
   if (op.alfa != null) g.globalAlpha = op.alfa;
   g.fillStyle = fill; g.fill(); g.restore();
-  if ((cor && cor.cosmo) || op.dentro) {
+  const vol = op.vol !== false && op.alfa == null;
+  if ((cor && cor.cosmo) || op.dentro || vol) {
     g.save(); g.clip();
     if (cor && cor.cosmo) estrelas(g, cx, cy, r, t, h);
     if (op.dentro) op.dentro();
+    if (vol) { // luz em cima à esquerda, sombra embaixo: dá volume de desenho animado
+      const gv = g.createRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.05, cx, cy, r * 1.25);
+      gv.addColorStop(0, 'rgba(255,255,255,0.3)'); gv.addColorStop(0.38, 'rgba(255,255,255,0)'); gv.addColorStop(0.72, 'rgba(27,13,38,0)'); gv.addColorStop(1, 'rgba(27,13,38,0.3)');
+      g.fillStyle = gv; g.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
+    }
     g.restore(); caminho();
   }
   if (o && op.traco !== 0) { g.lineWidth = o * (op.traco || 1.6); g.strokeStyle = TINTA; g.lineJoin = 'round'; g.stroke(); }
@@ -130,46 +137,6 @@ function tamborV(g, x, y, r, alt, casco, pele, mola, o, cosmo, brilho) {
 // ---------------------------------------------------------------- instrumentos
 // plano(ctx): calcula as peças e os alvos das mãos (ctx.alvos); desenhar(ctx): o instrumento (atrás das mãos)
 const INST = {
-  // bongôs + conga + cowbell: mãos espalmadas batem no tempo; a pele afunda e a garra estala
-  bongos: {
-    plano(ctx) {
-      const { x, y, S, an, tl, s, h, F } = ctx;
-      const I = s.i.bongo || (s.i.bongo = { a: new Mola(0, 420, 16), b: new Mola(0, 420, 16), c: new Mola(0, 420, 16), sino: new Mola(0, 160, 5) });
-      const P = { a: [x - S * 0.17, y - S * 0.4], b: [x + S * 0.17, y - S * 0.43], c: [x + S * 0.56, y - S * 0.34], sino: [x - S * 0.55, y - S * 0.56] };
-      const bA = bater(an, tl, e => e.banda === 1), bB = bater(an, tl, e => e.banda === 2), bC = bater(an, tl, e => e.banda === 0), bS = bater(an, tl, e => e.banda === 2 && e.f > 0.75);
-      let k;
-      if ((k = ctx.novo('a', bA))) { I.a.chute(12 * k); s.rot.chute(-0.5 * k); s.i.mand = 1; if (k > 0.85) ctx.fx.faisca(P.a[0], P.a[1], '#fff3c0', 2, k * 0.8, h); }
-      if ((k = ctx.novo('b', bB))) { I.b.chute(12 * k); s.rot.chute(0.5 * k); s.i.mand = 1; }
-      if ((k = ctx.novo('c', bC))) { I.c.chute(10 * k); s.sy.chute(-1.2 * k); s.sx.chute(0.8 * k); s.pulso = 1; if (F.brilho) ctx.fx.anel(P.c[0], P.c[1], ctx.cor2, S * 0.1, h, 0.35); }
-      if (ctx.forma >= 2 && (k = ctx.novo('s', bS))) { I.sino.chute(6 * k); ctx.fx.estrela(P.sino[0], P.sino[1], '#ffe98a', h); }
-      for (const m of Object.values(I)) m.passo(ctx.dt);
-      const bate = (p, b, lado, w) => ({ x: p[0] - lado * S * 0.04, y: p[1] - S * 0.03 - S * w * b.up, ang: Math.PI / 2 - lado * 0.5 * b.up, abre: 0.6 - b.up * 0.4 });
-      const nB = F.bracos.length;
-      ctx.alvos = nB >= 4
-        ? [bate(P.a, bA, -1, 0.2), bate(P.b, bB, 1, 0.2), { ...bate(P.sino, bS, -1, 0.15), item: baquetinha }, bate(P.c, bC, 1, 0.22)]
-        : [bate(P.a, bA, -1, 0.22), bate(P.b, bB, 1, 0.22)];
-      ctx.olharPara = bA.tn < bB.tn ? P.a : P.b;
-      ctx.inst = { P, I };
-    },
-    desenhar(ctx) {
-      const { g, S, o, forma, F } = ctx, { P, I } = ctx.inst, cosmo = forma === 3;
-      const casco = cosmo ? 'rgba(60,140,255,0.6)' : '#c8743a', pele = cosmo ? 'rgba(220,255,250,0.9)' : '#f7e6c4';
-      // suporte
-      g.strokeStyle = TINTA; g.lineWidth = o * 1.3;
-      if (!cosmo) { g.beginPath(); g.moveTo(ctx.x, P.a[1] + S * 0.12); g.lineTo(ctx.x, ctx.y); g.moveTo(ctx.x - S * 0.12, ctx.y); g.lineTo(ctx.x, ctx.y - S * 0.1); g.lineTo(ctx.x + S * 0.12, ctx.y); g.stroke(); }
-      if (forma >= 2) {
-        if (!cosmo) { g.beginPath(); g.moveTo(P.sino[0], P.sino[1]); g.lineTo(P.sino[0], ctx.y); g.stroke(); }
-        g.save(); g.translate(P.sino[0], P.sino[1]); g.rotate(I.sino.x * 0.4);
-        g.fillStyle = cosmo ? '#ffe98a' : '#d9d2c3'; g.beginPath(); g.moveTo(-S * 0.05, 0); g.lineTo(-S * 0.08, S * 0.11); g.lineTo(S * 0.08, S * 0.11); g.lineTo(S * 0.05, 0); g.closePath(); g.fill(); g.lineWidth = o; g.strokeStyle = TINTA; g.stroke();
-        g.restore();
-        tamborV(g, P.c[0], P.c[1], S * 0.11, S * 0.34, cosmo ? casco : '#a85a2c', pele, I.c, o, cosmo, F.brilho);
-      }
-      g.fillStyle = cosmo ? casco : '#7a3f1c'; g.fillRect(P.a[0], P.a[1] + S * 0.04, P.b[0] - P.a[0], S * 0.06); g.lineWidth = o; g.strokeStyle = TINTA; g.strokeRect(P.a[0], P.a[1] + S * 0.04, P.b[0] - P.a[0], S * 0.06);
-      tamborV(g, P.a[0], P.a[1], S * 0.12, S * 0.14, casco, pele, I.a, o, cosmo, F.brilho);
-      tamborV(g, P.b[0], P.b[1], S * 0.1, S * 0.12, casco, pele, I.b, o, cosmo, F.brilho);
-    },
-  },
-
   // contrabaixo pendurado no corpo: a mão do braço desliza pela nota, a outra belisca a corda no tempo do grave
   baixo: {
     plano(ctx) {
@@ -236,7 +203,7 @@ const INST = {
       if ((k = ctx.novo('b0', b0))) { I.sino.chute(7 * k); s.sy.chute(-0.8 * k); s.sx.chute(0.6 * k); s.pulso = 1; const B = L(0.43, -0.94); if (k > 0.6) ctx.fx.anel(B[0], B[1] - h * 0.02, ctx.cor2, h * 0.12, h, 0.35); if (k > 0.8 && Math.random() < 0.5) ctx.fx.nota(B[0], B[1] - h * 0.05, ctx.cor2, h); }
       I.sino.passo(ctx.dt); I.pist.forEach(m => m.passo(ctx.dt));
       ctx.bochecha = clamp(som.bx * 1.1);
-      ctx.bocaAbre = 0; ctx.bocaLargo = 0.45; ctx.sorriso = 0.2;
+      ctx.bocaAbre = 0; ctx.bocaForma = 0; ctx.bocaLargo = 0.6; ctx.sorriso = 0.2;
       const V = [L(0.07, -0.37), L(0.12, -0.375), L(0.17, -0.38)];
       const pv = V[I.qual];
       ctx.alvos = [
@@ -270,92 +237,13 @@ const INST = {
     },
   },
 
-  // teremim: a mão direita chega perto da antena quanto mais aguda a nota (com vibrato); a esquerda sobe e desce o volume
-  teremim: {
-    plano(ctx) {
-      const { x, y, S, an, tl, s, h, som, t } = ctx;
-      const I = s.i.ter || (s.i.ter = { altura: new Mola(0.5, 50, 9), vol: new Mola(0.5, 60, 10) });
-      I.altura.alvo = clamp(som.br * 1.3 - 0.15); I.vol.alvo = clamp(som.md * 1.1);
-      const alt = I.altura.passo(ctx.dt), vol = I.vol.passo(ctx.dt);
-      const box = [x + S * 0.44, y - S * 0.36], ant = [x + S * 0.7, y - S * 0.95], laco = [x - S * 0.46, y - S * 0.5];
-      const b1 = bater(an, tl, e => e.banda >= 1);
-      let k; if ((k = ctx.novo('n', b1))) { if (Math.random() < 0.35 + k * 0.3) ctx.fx.nota(ant[0], ant[1] + S * 0.15, ctx.cor2, h); s.rot.chute(0.25 * k); }
-      const vib = Math.sin(t * 34) * h * 0.008 * vol;
-      ctx.alvos = [
-        { x: laco[0] - S * 0.02, y: laco[1] - S * (0.06 + vol * 0.16), ang: Math.PI / 2 + Math.sin(t * 2) * 0.2, abre: 0.6 },
-        { x: ant[0] - S * (0.06 + (1 - alt) * 0.3) + vib, y: ant[1] + S * 0.45 - alt * S * 0.12, ang: 0.15 + Math.sin(t * 34) * 0.12 * vol, abre: 0.7 },
-      ];
-      if (ctx.F.bracos.length >= 4) { const S2 = ctx.L(...ctx.F.bracos[2]), S3 = ctx.L(...ctx.F.bracos[3]), w = Math.sin(ctx.fase * Math.PI / 2); ctx.alvos.push({ x: S2[0] - h * 0.2, y: S2[1] - h * (0.12 + w * 0.06), ang: -Math.PI / 2 - 0.6, abre: 0.9 }, { x: S3[0] + h * 0.05, y: S3[1] - h * (0.24 - w * 0.05), ang: -Math.PI / 2 + 0.5, abre: 0.9 }); }
-      ctx.olharPara = ant;
-      ctx.inst = { box, ant, laco, alt, vol };
-    },
-    desenhar(ctx) {
-      const { g, S, o, h, forma, t, y, F } = ctx, { box, ant, laco, alt, vol } = ctx.inst, cosmo = forma === 3;
-      g.strokeStyle = TINTA; g.lineWidth = o * 1.3;
-      g.beginPath(); for (const l of [-1, 1]) { g.moveTo(box[0] + l * S * 0.12, box[1] + S * 0.06); g.lineTo(box[0] + l * S * 0.18, y); } g.stroke();
-      // onda que sai da antena: frequência pela altura, tamanho pelo volume
-      g.save(); g.strokeStyle = cosmo ? F.brilho : ctx.cor2; g.lineWidth = o * 1.1; g.globalAlpha = 0.5 + vol * 0.5; if (cosmo) { g.shadowColor = F.brilho; g.shadowBlur = h * 0.04; }
-      g.beginPath(); for (let i = 0; i <= 40; i++) { const q = i / 40, px = ant[0] + S * 0.04 + q * S * 0.5, py = ant[1] + S * 0.22 + Math.sin(q * (8 + alt * 22) - t * 12) * S * 0.04 * vol * (1 - q * 0.6); i ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke(); g.restore();
-      // antenas
-      g.save(); if (cosmo) { g.shadowColor = F.brilho; g.shadowBlur = h * 0.05; }
-      g.strokeStyle = TINTA; g.lineWidth = o * 2.6; g.beginPath(); g.moveTo(box[0] + S * 0.18, box[1]); g.lineTo(ant[0], ant[1]); g.stroke();
-      g.strokeStyle = cosmo ? '#c9f6ff' : '#dcd6e8'; g.lineWidth = o * 1.2; g.stroke();
-      g.strokeStyle = TINTA; g.lineWidth = o * 2.6; g.beginPath(); g.moveTo(laco[0], y); g.lineTo(laco[0], laco[1] + S * 0.02); g.moveTo(laco[0] + S * 0.07, laco[1]); g.ellipse(laco[0], laco[1], S * 0.07, S * 0.025, 0, 0, TAU); g.stroke();
-      g.strokeStyle = cosmo ? '#c9f6ff' : '#dcd6e8'; g.lineWidth = o * 1.2; g.stroke(); g.restore();
-      bola(g, ant[0], ant[1], S * 0.018, S * 0.018, cosmo ? '#fff' : ctx.cor2, o * 0.7);
-      // caixa
-      g.save(); if (cosmo) { g.shadowColor = F.brilho; g.shadowBlur = h * 0.06; }
-      g.fillStyle = cosmo ? 'rgba(80,40,180,0.85)' : '#8a4b2a'; g.beginPath(); g.roundRect(box[0] - S * 0.2, box[1] - S * 0.05, S * 0.4, S * 0.12, S * 0.03); g.fill(); g.restore();
-      g.lineWidth = o * 1.2; g.strokeStyle = TINTA; g.stroke();
-      for (let i = 0; i < 3; i++) bola(g, box[0] - S * 0.1 + i * S * 0.1, box[1] + S * 0.01, S * 0.022, S * 0.022, i === 1 ? ctx.cor2 : '#f7e6c4', o * 0.7);
-    },
-  },
-
-  // teclado: cada mão cai numa tecla escolhida pela altura da nota; a tecla acende com a cor do arco-íris
-  teclado: {
-    plano(ctx) {
-      const { x, y, S, an, tl, s, h, F } = ctx;
-      const NT = 14, I = s.i.tec || (s.i.tec = { luz: new Float32Array(NT), ult: [3, 10, 1, 12] });
-      const w = S * 1.0, kx = x - w / 2, ky = y - S * 0.42, tw = w / NT;
-      const bE = bater(an, tl, e => e.banda === 1), bD = bater(an, tl, e => e.banda === 2), bG = bater(an, tl, e => e.banda === 0);
-      let k;
-      if ((k = ctx.novo('e', bE))) { I.ult[0] = clamp(Math.round(bE.antes.b * 6), 0, 6); I.luz[I.ult[0]] = 1; s.rot.chute(-0.3 * k); }
-      if ((k = ctx.novo('d', bD))) { I.ult[1] = clamp(7 + Math.round(bD.antes.b * 6), 7, 13); I.luz[I.ult[1]] = 1; s.rot.chute(0.3 * k); if (ctx.forma === 3 && k > 0.7) s.i.raio = 1; }
-      if (F.bracos.length >= 4 && (k = ctx.novo('g', bG))) { I.ult[2] = clamp(Math.round(bG.antes.b * 4), 0, 4); I.ult[3] = I.ult[2] + 9; I.luz[I.ult[2]] = I.luz[I.ult[3]] = 1; s.pulso = 1; }
-      for (let i = 0; i < NT; i++) I.luz[i] *= Math.exp(-ctx.dt * 5);
-      const tecla = (i, b) => ({ x: kx + (i + 0.5) * tw, y: ky - S * 0.035 - S * 0.12 * b.up, ang: Math.PI / 2 - 0.25, abre: 0.2 });
-      ctx.alvos = [tecla(I.ult[0], bE), tecla(I.ult[1], bD)];
-      if (F.bracos.length >= 4) ctx.alvos.push(tecla(I.ult[2], bG), tecla(I.ult[3], bG));
-      ctx.olharPara = ctx.alvos[bE.tn < bD.tn ? 0 : 1] && [ctx.alvos[bE.tn < bD.tn ? 0 : 1].x, ky];
-      ctx.inst = { kx, ky, w, tw, NT, I };
-    },
-    desenhar(ctx) {
-      const { g, S, o, h, forma, t, y, F } = ctx, { kx, ky, w, tw, NT, I } = ctx.inst, cosmo = forma === 3;
-      g.strokeStyle = TINTA; g.lineWidth = o * 1.4;
-      g.beginPath(); g.moveTo(kx + w * 0.2, ky + S * 0.1); g.lineTo(kx + w * 0.8, y); g.moveTo(kx + w * 0.8, ky + S * 0.1); g.lineTo(kx + w * 0.2, y); g.stroke();
-      g.save(); if (cosmo) { g.shadowColor = F.brilho; g.shadowBlur = h * 0.07; }
-      g.fillStyle = cosmo ? '#2a1a6e' : '#2b2440'; g.beginPath(); g.roundRect(kx - S * 0.04, ky - S * 0.09, w + S * 0.08, S * 0.2, S * 0.03); g.fill(); g.restore();
-      g.lineWidth = o * 1.3; g.strokeStyle = TINTA; g.stroke();
-      // painel com luzinhas
-      for (let i = 0; i < 6; i++) { const on = I.luz[(i * 2) % NT] > 0.3; bola(g, kx + S * 0.05 + i * S * 0.06, ky - S * 0.055, S * 0.012, S * 0.012, on ? hsl(i * 50 + t * 40) : '#4a4060', 0); }
-      bola(g, kx + w - S * 0.08, ky - S * 0.055, S * 0.025, S * 0.025, '#d9d2c3', o * 0.7);
-      for (let i = 0; i < NT; i++) {
-        const l = I.luz[i], px = kx + i * tw, d = l * S * 0.008;
-        g.fillStyle = l > 0.05 ? `hsl(${(i * 26 + t * 30) % 360},95%,${92 - l * 30}%)` : '#fbf7ff';
-        g.fillRect(px + 1, ky - S * 0.03 + d, tw - 2, S * 0.1 - d); g.lineWidth = o * 0.7; g.strokeStyle = TINTA; g.strokeRect(px + 1, ky - S * 0.03 + d, tw - 2, S * 0.1 - d);
-        if (l > 0.4) { g.save(); g.globalAlpha = (l - 0.4); g.fillStyle = hsl(i * 26 + t * 30); g.beginPath(); g.moveTo(px + tw / 2, ky - S * 0.03); g.lineTo(px - tw, ky - S * 0.3); g.lineTo(px + tw * 2, ky - S * 0.3); g.fill(); g.restore(); }
-      }
-      g.fillStyle = TINTA; for (let i = 0; i < NT - 1; i++) if (i % 7 !== 2 && i % 7 !== 6) g.fillRect(kx + (i + 0.68) * tw, ky - S * 0.03, tw * 0.64, S * 0.055);
-    },
-  },
-
   // microfone na mão: a boca abre com o volume da voz; a outra mão faz o gesto do canto
   microfone: {
     plano(ctx) {
       const { an, tl, s, L, h, som, F, fase } = ctx;
       const b1 = bater(an, tl, e => e.banda >= 1);
       let k; if ((k = ctx.novo('v', b1))) { s.sy.chute(0.6 * k); if (Math.random() < 0.3 + k * 0.3) { const [bx, by] = L(F.boca[0] + (ctx.cab?.[0] || 0), F.boca[1] - 0.05); ctx.fx.nota(bx, by, ctx.cor2, h); } }
-      ctx.bocaAbre = clamp(som.env * 1.25 - 0.1); ctx.cantando = true;
+      const cv = canto(an, tl, som.env, som.br); ctx.bocaAbre = cv.abre; ctx.bocaForma = cv.forma; ctx.cantando = true; s.sy.alvo += cv.abre * 0.04;
       const bc = F.boca, cab = ctx.cab || [0, 0];
       const M = L(bc[0] + cab[0] + 0.13, bc[1] + cab[1] + 0.12);
       const B = L(bc[0] + cab[0], bc[1] + cab[1]);
@@ -377,7 +265,8 @@ const INST = {
       const { an, tl, s, L, h, som, F } = ctx;
       const I = s.i.duo || (s.i.duo = { a: new Mola(0, 220, 16), b: new Mola(0, 220, 16) });
       const wa = clamp(1.5 - som.br * 1.7), wb = clamp(som.br * 1.7 - 0.2);
-      I.a.alvo = clamp(som.env * 1.3 * (0.25 + wa * 0.75) - 0.08); I.b.alvo = clamp(som.env * 1.3 * (0.25 + wb * 0.75) - 0.08);
+      const cv = canto(an, tl, som.env, som.br); I.fo = cv.forma;
+      I.a.alvo = cv.abre * (0.25 + wa * 0.75); I.b.alvo = cv.abre * (0.25 + wb * 0.75);
       const ba = I.a.passo(ctx.dt), bb = I.b.passo(ctx.dt);
       ctx.bocas = [ba, bb];
       const b1 = bater(an, tl, e => e.banda >= 1);
@@ -409,7 +298,7 @@ const INST = {
       I.alav.passo(ctx.dt);
       const aperta = (i, b) => { const p = bot(i); return { x: p[0], y: p[1] - S * 0.03 - S * 0.1 * b.up, ang: Math.PI / 2 - 0.3, abre: 0.15 }; };
       ctx.alvos = [aperta(I.ult[0], bE), aperta(I.ult[1], bD)];
-      if (F.bracos.length >= 4) ctx.alvos.push({ x: bola0[0] - S * 0.02, y: bola0[1] - S * 0.12 - s.pulso * S * 0.03, ang: Math.PI / 2, abre: 0.9 }, { x: x - S * 0.5, y: y - S * (0.62 + I.alav.x * 0.08), ang: Math.PI / 2 });
+      if (F.bracos.length >= 4) ctx.alvos.push({ x: x - S * 0.5, y: y - S * (0.62 + I.alav.x * 0.08), ang: Math.PI / 2 }, { x: bola0[0] - S * 0.02, y: bola0[1] - S * 0.12 - s.pulso * S * 0.03, ang: Math.PI / 2, abre: 0.9 });
       ctx.olharPara = bot(I.ult[bE.tn < bD.tn ? 0 : 1]);
       ctx.inst = { bot, bola0, I, px, py };
     },
@@ -536,53 +425,6 @@ function fone(g, H, ang, ctx) { bola(g, H[0] + ctx.h * 0.03, H[1], ctx.h * 0.05,
 // coordenadas locais: x em alturas (0 = centro), y de -1 (topo) a 0 (chão)
 const C3 = c => ({ cosmo: c });
 const ESP = {
-  klikka: {
-    tipo: 'ritmo', inst: 'bongos', mao: 'garra',
-    formas: {
-      1: { alt: 0.72, cor: '#8be04e', pele: '#8be04e', sombra: '#5bb03a', corBraco: '#7fd148', bracoComp: 0.34, bracoLarg: 0.045,
-        olhos: [[-0.075, -0.57, 0.062], [0.075, -0.57, 0.062]], boca: [0, -0.465, 0.08], bracos: [[-0.12, -0.33], [0.12, -0.33]] },
-      2: { alt: 0.92, cor: '#3fd68e', pele: '#3fd68e', sombra: '#2a9e68', corBraco: '#35c682', bracoComp: 0.4, bracoLarg: 0.04,
-        olhos: [[-0.115, -0.77, 0.06], [0.115, -0.77, 0.06]], boca: [0, -0.665, 0.07], bracos: [[-0.07, -0.55], [0.07, -0.55], [-0.08, -0.43], [0.08, -0.43]] },
-      3: { alt: 1.0, cor: C3(['#c8fff4', '#2a8cff', '#1a0d52']), pele: '#2a6ad0', sombra: '#1a3a90', corBraco: '#3d7be0', bracoComp: 0.42, bracoLarg: 0.04, brilho: '#7dff9a',
-        olhos: [[-0.115, -0.8, 0.062], [0.115, -0.8, 0.062]], boca: [0, -0.695, 0.07], bracos: [[-0.07, -0.58], [0.07, -0.58], [-0.08, -0.46], [0.08, -0.46]] },
-    },
-    corpo(ctx) {
-      const { forma: f, F, fase, s, h } = ctx;
-      s.i.mand = (s.i.mand || 0) * Math.exp(-ctx.dt * 12);
-      if (f === 1) {
-        const ond = i => Math.sin(fase * Math.PI - i * 0.9) * 0.025;
-        ctx.cab = [ond(2), 0];
-        for (const u of [-0.1, -0.035, 0.035, 0.1]) pe(ctx, u, F.sombra, u, 0.028);
-        oval(ctx, ond(0), -0.13, 0.15, 0.13, F.cor, { dentro: () => { ctx.g.globalAlpha = 0.5; bola(ctx.g, ...ctx.L(ond(0) + 0.05, -0.17), h * 0.03, h * 0.03, '#d8ff8a', 0); bola(ctx.g, ...ctx.L(ond(0) - 0.07, -0.1), h * 0.022, h * 0.022, '#d8ff8a', 0); } });
-        oval(ctx, ond(1), -0.31, 0.135, 0.12, F.cor);
-        antena(ctx, ond(2) - 0.06, -0.66, -0.08, -0.16, F.cor, '#ffd23f', 0.018);
-        antena(ctx, ond(2) + 0.06, -0.66, 0.08, -0.16, F.cor, '#ffd23f', 0.018);
-        oval(ctx, ond(2), -0.54, 0.17, 0.155, F.cor); reflexo(ctx, ond(2) - 0.08, -0.62, 0.035, 0.018);
-        ctx.olhos = F.olhos.map(e => [e[0] + ond(2), e[1], e[2]]);
-      } else {
-        const cosmo = f === 3, sobe = cosmo ? -0.03 : 0;
-        const bal = Math.sin(fase * Math.PI / 2) * 0.02; ctx.cab = [bal, 0];
-        if (cosmo) { const ab = 0.2 + Math.sin(ctx.t * 2.4) * 0.12 + s.pulso * 0.15; for (const l of [-1, 1]) { asa(ctx, l, l * 0.04, -0.6, 0.42, 0.36, C3(['#ffffff', '#9fe8ff', '#7a33c8']), ab, { alfa: 0.7, brilho: F.brilho }); asa(ctx, l, l * 0.04, -0.45, 0.3, 0.2, C3(['#ffd6f8', '#c86bff', '#3a1a8a']), ab * 0.6 - 0.6, { alfa: 0.6 }); } }
-        else for (const l of [-1, 1]) asa(ctx, l, l * 0.03, -0.5, 0.14, 0.32, 'rgba(200,255,230,0.55)', -0.25 + Math.sin(ctx.t * 3) * 0.04, { alfa: 0.8 });
-        // pernas finas dobradas
-        for (const l of [-1, 1]) { const b = (fase + (l > 0 ? 1 : 0)) % 2, lev = b < 0.5 ? Math.sin(b / 0.5 * Math.PI) * 0.03 : 0; traco(ctx.g, [ctx.L(l * 0.05, -0.28), ctx.L(l * 0.17, -0.2 - lev), ctx.L(l * 0.14, -0.01 - lev)], h * 0.03, h * 0.022, F.corBraco, ctx.o); oval(ctx, l * 0.15, -0.012 - lev, 0.045, 0.02, F.sombra, { traco: 1 }); }
-        oval(ctx, 0, -0.22 + sobe, 0.1, 0.17, F.cor, { rot: 0, dentro: () => { ctx.g.strokeStyle = 'rgba(27,13,38,0.3)'; ctx.g.lineWidth = ctx.o; for (let i = 0; i < 3; i++) { ctx.g.beginPath(); const [a, b] = ctx.L(-0.09, -0.3 + i * 0.07 + sobe), [c2, d] = ctx.L(0.09, -0.3 + i * 0.07 + sobe); ctx.g.moveTo(a, b); ctx.g.quadraticCurveTo((a + c2) / 2, b + h * 0.03, c2, d); ctx.g.stroke(); } } });
-        oval(ctx, bal * 0.5, -0.47 + sobe, 0.075, 0.12, F.cor);
-        antena(ctx, bal - 0.06, -0.85 + sobe, -0.12, -0.13, F.corBraco, cosmo ? '#fff' : '#ffd23f', 0.016);
-        antena(ctx, bal + 0.06, -0.85 + sobe, 0.12, -0.13, F.corBraco, cosmo ? '#fff' : '#ffd23f', 0.016);
-        const P = [[-0.19, -0.82], [0, -0.9], [0.19, -0.82], [0.06, -0.62], [0, -0.6], [-0.06, -0.62]].map(p => [p[0] + bal, p[1] + sobe]);
-        formaL(ctx, P, F.cor, { brilho: F.brilho, centro: ctx.L(bal, -0.76 + sobe), raio: h * 0.2 });
-        reflexo(ctx, bal - 0.09, -0.83 + sobe, 0.04, 0.015);
-        ctx.olhos = F.olhos.map(e => [e[0] + bal, e[1], e[2]]);
-      }
-    },
-    // mandíbulas que estalam em cada golpe
-    rostoDepois(ctx) {
-      const { F, s, h, o, g } = ctx, [bx, by] = ctx.L(F.boca[0] + ctx.cab[0], F.boca[1] + 0.035), ab = 0.25 + (s.i.mand || 0) * 0.5;
-      for (const l of [-1, 1]) { g.save(); g.translate(bx + l * F.boca[2] * h * 0.55, by); g.rotate(l * (0.9 - ab)); traco(g, [[0, 0], [l * h * 0.025, h * 0.03], [-l * h * 0.005, h * 0.05]], h * 0.022, h * 0.008, '#ffe9a8', o * 0.7); g.restore(); }
-    },
-  },
-
   grumbo: {
     tipo: 'grave', inst: 'baixo', mao: 'luva',
     formas: {
@@ -594,22 +436,40 @@ const ESP = {
         olhos: [[-0.14, -0.88, 0.06], [0.14, -0.88, 0.06], [-0.05, -0.97, 0.05], [0.06, -0.97, 0.05]], boca: [0, -0.38, 0.15], bracos: [[-0.32, -0.26], [0.32, -0.26], [-0.28, -0.4], [0.28, -0.4]], baixo: [0.15, -0.13, -0.56, -0.48], hastes: 4, espinhos: true },
     },
     atras(ctx) {
-      // concha nas costas: é um alto-falante que pulsa com o grave
-      const { F, s, h, o, g, som, forma } = ctx;
-      s.i.cone = (s.i.cone || 0) * Math.exp(-ctx.dt * 8);
-      const cone = clamp(som.bx * 0.6 + s.i.cone * 0.6), R = 0.24 + forma * 0.02;
-      const [cx, cy] = oval(ctx, 0, -F.alt * 0.62, R, R * 0.95, F.concha, { brilho: F.brilho, dentro: () => { g.strokeStyle = 'rgba(27,13,38,0.25)'; g.lineWidth = o * 1.2; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(...ctx.L(0, -F.alt * 0.62), h * R * (0.55 + i * 0.15), Math.PI * 1.05, Math.PI * 1.95); g.stroke(); } } });
-      const r0 = h * R * 0.62 * ctx.sx;
-      bola(g, cx, cy, r0, r0, '#241b33', o);
-      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, r0 * 0.85); gr.addColorStop(0, '#6b5a85'); gr.addColorStop(1, '#2b2440');
-      bola(g, cx, cy, r0 * (0.8 + cone * 0.12), r0 * (0.8 + cone * 0.12), gr, o * 0.7);
-      bola(g, cx, cy, r0 * (0.28 + cone * 0.08), r0 * (0.28 + cone * 0.08), forma === 3 ? '#ff8af0' : '#9d8ab8', o * 0.7);
-      if (cone > 0.75 && Math.random() < 0.15) ctx.fx.anel(cx, cy, forma === 3 ? '#ff8af0' : ctx.cor2, r0, h, 1);
+      // a concha nas costas é uma caixa de som: aro com parafusos, tela, cone que empurra o ar e tweeter que pisca no agudo
+      const { F, s, h, o, g, som, forma, dt } = ctx;
+      const I = s.i.cx || (s.i.cx = { cone: new Mola(0, 240, 9), tw: new Mola(0, 500, 14), ult: 0 });
+      if ((s.i.cone || 0) > 0.99 && I.ult < 0.5) { I.cone.chute(9); const [x0, y0] = ctx.L(0, -F.alt * 0.7); ctx.fx.anel(x0, y0, forma === 3 ? '#ff8af0' : '#ffd6a8', h * 0.2, h, 1); if (forma >= 2) ctx.fx.anel(x0, y0, forma === 3 ? '#ffb0f0' : '#fff1d6', h * 0.12, h, 0.6); }
+      I.ult = s.i.cone || 0; s.i.cone = I.ult * Math.exp(-dt * 8);
+      if (som.br > 0.55 && Math.random() < 0.2) I.tw.chute(6 * som.br);
+      I.cone.passo(dt); I.tw.passo(dt);
+      const exc = clamp(som.bx * 0.35 + I.cone.x * 0.08, -0.25, 0.6), R = 0.3 + forma * 0.025, cyL = -F.alt * 0.7;
+      const [cx, cy] = oval(ctx, 0, cyL, R, R * 0.95, F.concha, { brilho: F.brilho });
+      const r0 = h * R * ctx.sx;
+      // parafusos no aro
+      const np = 4 + forma * 2;
+      for (let k = 0; k < np; k++) { const a = -Math.PI / 2 + k * TAU / np; bola(g, cx + Math.cos(a) * r0 * 0.84, cy + Math.sin(a) * r0 * 0.8, h * 0.014, h * 0.014, '#fff1d6', o * 0.5); }
+      // cone: borda de borracha, cone com sombra e tampa central que sai para fora no grave
+      const rc = r0 * 0.68;
+      bola(g, cx, cy, rc, rc, '#1d1628', o);
+      const rcc = rc * (0.86 + exc * 0.08);
+      const gr = g.createRadialGradient(cx - rcc * 0.2, cy - rcc * 0.25 - exc * rcc * 0.1, 0, cx, cy, rcc); gr.addColorStop(0, forma === 3 ? '#8a5ac8' : '#7a6895'); gr.addColorStop(1, '#2b2440');
+      bola(g, cx, cy, rcc, rcc, gr, o * 0.6);
+      g.save(); g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = o; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(cx, cy, rcc * (0.45 + k * 0.17), 0, TAU); g.stroke(); } g.restore();
+      const rt = rc * (0.32 + exc * 0.1);
+      bola(g, cx, cy - exc * h * 0.008, rt, rt, forma === 3 ? '#ff8af0' : '#b7a3d6', o * 0.7);
+      bola(g, cx - rt * 0.3, cy - rt * 0.35 - exc * h * 0.008, rt * 0.3, rt * 0.22, 'rgba(255,255,255,0.55)', 0);
+      // tweeter no canto de cima
+      const [tx, ty] = ctx.L(R * 0.68, cyL - R * 0.6), rtw = h * 0.045 * (1 + I.tw.x * 0.03);
+      bola(g, tx, ty, rtw, rtw, '#241b33', o * 0.8);
+      bola(g, tx, ty, rtw * 0.5, rtw * 0.5, `rgba(255,${forma === 3 ? 150 : 230},${forma === 3 ? 240 : 170},${0.35 + clamp(Math.abs(I.tw.x) * 0.12) * 0.65})`, 0);
+      // leds de volume na borda de baixo
+      for (let k = 0; k < 5; k++) { const on = som.bx * 5 > k + 0.3; const [lx, ly] = ctx.L(-0.1 + k * 0.05, cyL + R * 0.82); bola(g, lx, ly, h * 0.011, h * 0.011, on ? (k > 3 ? '#ff5a8a' : k > 2 ? '#ffd23f' : '#7dff9a') : 'rgba(0,0,0,0.35)', 0); }
     },
     corpo(ctx) {
       const { F, h, g, t, s, fase } = ctx;
       // hastes dos olhos (molas balançando)
-      const ol = ctx.olhos = F.olhos.map((e, i) => { const w = Math.sin(t * 2.2 + i * 1.7) * 0.02 - s.rot.v * 0.04 - s.dx.v / h * 0.1; return [e[0] + w, e[1] - Math.abs(Math.sin(fase * Math.PI / 2 + i)) * 0.015, e[2]]; });
+      const lg = ctx.lag || [0, 0], ol = ctx.olhos = F.olhos.map((e, i) => { const w = Math.sin(t * 2.2 + i * 1.7) * 0.02 - s.rot.v * 0.04 - s.dx.v / h * 0.1 + lg[0] * (1.2 + i * 0.3); return [e[0] + w, e[1] - Math.abs(Math.sin(fase * Math.PI / 2 + i)) * 0.015 + lg[1] * 1.3, e[2]]; });
       ol.forEach((e, i) => traco(g, [ctx.L(e[0] * 0.6, -F.alt * 0.45), ctx.L(e[0] * 0.85, (e[1] - F.alt * 0.45) / 2), ctx.L(e[0], e[1] + e[2])], h * 0.04, h * 0.028, F.corBraco, ctx.o));
       const A = F.alt * 0.55, Lg = 0.34 + ctx.forma * 0.02;
       formaL(ctx, [[-Lg, 0], [-Lg - 0.02, -A * 0.4], [-Lg * 0.6, -A * 0.88], [0, -A], [Lg * 0.6, -A * 0.88], [Lg + 0.02, -A * 0.4], [Lg, 0], [0, 0.01]], F.cor, {
@@ -659,82 +519,6 @@ const ESP = {
     rostoDepois(ctx) {
       const { F, h, g } = ctx, b = ctx.bochecha || 0;
       for (const l of [-1, 1]) { const [x, y] = ctx.L(F.boca[0] + l * 0.08, F.boca[1] - 0.005); g.save(); g.globalAlpha = 0.85; bola(g, x, y, h * (0.035 + b * 0.04), h * (0.03 + b * 0.035), '#ff9ac0', ctx.o * 0.8); g.restore(); }
-    },
-  },
-
-  lirilu: {
-    tipo: 'melodia', inst: 'teremim', mao: 'luva',
-    formas: {
-      1: { alt: 0.62, cor: '#ffd84a', pele: '#ffd84a', sombra: '#f2b02e', corBraco: '#ffc93a', bracoComp: 0.32, bracoLarg: 0.045,
-        olhos: [[0, -0.42, 0.11]], boca: [0, -0.24, 0.075], bracos: [[-0.2, -0.27], [0.2, -0.27]] },
-      2: { alt: 0.78, cor: '#fff0c2', pele: '#fff0c2', sombra: '#f2c46e', asa: '#ffb8e8', corBraco: '#ffe08a', bracoComp: 0.36, bracoLarg: 0.045,
-        olhos: [[0, -0.5, 0.12]], boca: [0, -0.31, 0.08], bracos: [[-0.2, -0.33], [0.2, -0.33]] },
-      3: { alt: 0.9, cor: C3(['#ffffff', '#9fe8ff', '#5a2aa8']), pele: '#7ab8ff', sombra: '#4a6ad0', corBraco: '#9fd0ff', bracoComp: 0.38, bracoLarg: 0.045, brilho: '#19e3ff',
-        olhos: [[0, -0.58, 0.125]], boca: [0, -0.38, 0.08], bracos: [[-0.2, -0.38], [0.2, -0.38], [-0.24, -0.56], [0.24, -0.56]] },
-    },
-    atras(ctx) {
-      const { forma: f, F, t, som, h, g } = ctx;
-      const bate = Math.sin(t * (f === 1 ? 7 : 2.2)) * (f === 1 ? 0.2 : 0.14) + som.md * 0.12;
-      if (f === 1) { for (const l of [-1, 1]) asa(ctx, l, l * 0.12, -0.38, 0.12, 0.1, '#fff6d0', 0.3 + bate, { alfa: 0.9 }); return; }
-      const pinta = (gg, w, hh) => { gg.globalAlpha = 0.85; bola(gg, w * 0.55, -hh * 0.45, w * 0.13, w * 0.13, f === 3 ? '#fff' : '#7a33c8', 0); bola(gg, w * 0.55, -hh * 0.45, w * 0.06, w * 0.06, f === 3 ? '#19e3ff' : '#ffd84a', 0); gg.globalAlpha = 1; if (f === 3) { gg.strokeStyle = 'rgba(255,255,255,0.6)'; gg.lineWidth = 1.2; for (let i = 0; i < 4; i++) { gg.beginPath(); gg.moveTo(0, 0); gg.lineTo(w * (0.4 + i * 0.2), -hh * (0.9 - i * 0.25)); gg.stroke(); } } };
-      const c1 = f === 3 ? { lin: ['rgba(220,255,255,0.75)', 'rgba(150,120,255,0.7)', 'rgba(255,170,240,0.7)'] } : F.asa;
-      for (const l of [-1, 1]) {
-        asa(ctx, l, l * 0.08, -F.alt * 0.62, 0.42, 0.42, c1, 0.15 + bate, { brilho: F.brilho, dentro: pinta, alfa: f === 3 ? 0.85 : 1 });
-        asa(ctx, l, l * 0.08, -F.alt * 0.45, 0.26, 0.2, f === 3 ? c1 : '#ffd84a', -0.7 + bate * 0.6, { alfa: f === 3 ? 0.8 : 1 });
-      }
-      if (f === 3 && Math.random() < 0.15) { const [x, y] = ctx.L((Math.random() - 0.5) * 0.9, -F.alt * (0.4 + Math.random() * 0.5)); ctx.fx.estrela(x, y, '#cfefff', h); }
-    },
-    corpo(ctx) {
-      const { F, h, g, forma: f } = ctx, A = F.alt;
-      pe(ctx, -0.09, F.sombra, -1, 0.05); pe(ctx, 0.09, F.sombra, 1, 0.05);
-      antena(ctx, -0.07, -A * 0.95, -0.12, -0.18, F.sombra, null, 0.014);
-      antena(ctx, 0.07, -A * 0.95, 0.12, -0.18, F.sombra, null, 0.014);
-      // penas das antenas
-      // corpo peludo: contorno com tufos
-      const P = []; const N = 18; for (let i = 0; i < N; i++) { const a = i / N * TAU, r = (i % 2 ? 0.27 : 0.3) * (A / 0.62) * 0.8; P.push([Math.cos(a) * r * 0.95, -A * 0.5 + Math.sin(a) * r * 1.02 + (Math.sin(a) > 0.7 ? 0.02 : 0)]); }
-      formaL(ctx, P, F.cor, { brilho: F.brilho, centro: ctx.L(0, -A * 0.55), raio: h * A * 0.55, dentro: () => { bola(g, ...ctx.L(0, -A * 0.12), h * 0.2, h * 0.08, F.sombra, 0); if (f >= 2) { g.globalAlpha = 0.5; bola(g, ...ctx.L(0, -A * 0.22), h * 0.1, h * 0.12, '#fff', 0); g.globalAlpha = 1; } } });
-      reflexo(ctx, -0.14, -A * 0.78, 0.04, 0.02);
-    },
-  },
-
-  prismo: {
-    tipo: 'melodia', inst: 'teclado', mao: 'luva',
-    formas: {
-      1: { alt: 0.76, cor: '#7df9ff', pele: '#7df9ff', sombra: '#3ec9e0', corpo2: '#5b6fd8', corBraco: '#5b6fd8', bracoComp: 0.36, bracoLarg: 0.045, gema: 0.22, lados: 6,
-        olhos: [[-0.075, -0.56, 0.05], [0.075, -0.56, 0.05]], boca: [0, -0.465, 0.065], bracos: [[-0.13, -0.28], [0.13, -0.28]] },
-      2: { alt: 0.9, cor: { lin: ['#c8fff8', '#c8a0ff', '#ffb0e0'] }, pele: '#d6c4ff', sombra: '#9a7ae0', corpo2: '#6a4fd8', corBraco: '#6a4fd8', bracoComp: 0.38, bracoLarg: 0.045, gema: 0.27, lados: 8, coroa: true,
-        olhos: [[-0.09, -0.64, 0.055], [0.09, -0.64, 0.055]], boca: [0, -0.53, 0.07], bracos: [[-0.14, -0.3], [0.14, -0.3]] },
-      3: { alt: 1.0, cor: C3(['#ffffff', '#ff9ae6', '#3a1a9a']), pele: '#9a6ae0', sombra: '#5a2aa8', corpo2: '#3a1a9a', corBraco: '#5a3ac8', bracoComp: 0.4, bracoLarg: 0.045, gema: 0.3, lados: 8, coroa: true, cacos: true, brilho: '#7dff9a',
-        olhos: [[-0.1, -0.7, 0.058], [0.1, -0.7, 0.058], [0, -0.82, 0.045]], boca: [0, -0.58, 0.075], bracos: [[-0.14, -0.32], [0.14, -0.32], [-0.17, -0.22], [0.17, -0.22]] },
-    },
-    atras(ctx) {
-      const { F, t, h, g, s } = ctx;
-      // arco-íris atrás da cabeça
-      const [cx, cy] = ctx.L(0, -F.alt * 0.62);
-      g.save(); g.globalAlpha = 0.25 + s.pulso * 0.3 + (s.i.raio || 0) * 0.4; s.i.raio = (s.i.raio || 0) * Math.exp(-ctx.dt * 4);
-      for (let i = 0; i < 6; i++) { g.strokeStyle = hsl(i * 55 + t * 30, 95, 65); g.lineWidth = h * 0.02; g.beginPath(); g.arc(cx, cy, h * (F.gema * 1.25 + i * 0.022), Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
-      g.restore();
-      if (F.cacos) for (let i = 0; i < 5; i++) { const a = t * 0.9 + i * TAU / 5, x = cx + Math.cos(a) * h * 0.42, y = cy + Math.sin(a) * h * 0.16; g.save(); g.translate(x, y); g.rotate(t * 2 + i); g.shadowColor = F.brilho; g.shadowBlur = h * 0.03; g.fillStyle = hsl(i * 70 + t * 40, 90, 75); g.beginPath(); g.moveTo(0, -h * 0.035); g.lineTo(h * 0.022, 0); g.lineTo(0, h * 0.035); g.lineTo(-h * 0.022, 0); g.closePath(); g.fill(); g.shadowBlur = 0; g.lineWidth = ctx.o * 0.7; g.strokeStyle = TINTA; g.stroke(); g.restore(); }
-    },
-    corpo(ctx) {
-      const { F, h, g, t, o } = ctx, A = F.alt;
-      pe(ctx, -0.08, F.corpo2, -1, 0.05); pe(ctx, 0.08, F.corpo2, 1, 0.05);
-      oval(ctx, 0, -0.2, 0.14, 0.17, F.corpo2, { dentro: () => { g.globalAlpha = 0.3; bola(g, ...ctx.L(-0.05, -0.26), h * 0.04, h * 0.06, '#fff', 0); g.globalAlpha = 1; } });
-      // gema facetada
-      const n = F.lados, R = F.gema, cy = -A * 0.62, rot0 = Math.PI / n;
-      const P = []; for (let i = 0; i < n; i++) { const a = rot0 + i * TAU / n - Math.PI / 2; P.push([Math.cos(a) * R * 0.92, cy + Math.sin(a) * R]); }
-      const Pp = P.map(p => ctx.L(...p));
-      pintar(ctx, () => { g.beginPath(); Pp.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); }, F.cor, {
-        brilho: F.brilho, centro: ctx.L(0, cy), raio: h * R,
-        dentro: () => {
-          const C = ctx.L(0, cy - R * 0.1);
-          for (let i = 0; i < n; i++) { g.fillStyle = hsl((i * 360 / n + t * 25) % 360, 90, 80); g.globalAlpha = 0.28; g.beginPath(); g.moveTo(...C); g.lineTo(...Pp[i]); g.lineTo(...Pp[(i + 1) % n]); g.closePath(); g.fill(); }
-          g.globalAlpha = 0.5; g.strokeStyle = '#fff'; g.lineWidth = o * 0.7; for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo(...C); g.lineTo(...Pp[i]); g.stroke(); }
-          g.globalAlpha = 1;
-        },
-      });
-      if (F.coroa) for (let i = -2; i <= 2; i++) { const [x, y] = ctx.L(i * 0.06, cy - R - 0.03 + Math.abs(i) * 0.015); g.save(); g.translate(x, y); g.rotate(ctx.rot); g.fillStyle = hsl(i * 50 + 180 + t * 30, 90, 75); g.beginPath(); g.moveTo(0, -h * 0.05); g.lineTo(h * 0.02, 0); g.lineTo(-h * 0.02, 0); g.closePath(); g.fill(); g.lineWidth = o * 0.7; g.strokeStyle = TINTA; g.stroke(); g.restore(); }
-      reflexo(ctx, -R * 0.45, cy - R * 0.5, 0.04, 0.02, 0.7);
     },
   },
 
@@ -813,7 +597,7 @@ const ESP = {
         // rosto de cada cabeça
         const ol = olharDuo ? [-l * 0.8, 0] : ol0;
         for (const e of [-1, 1]) { const [ex, ey] = ctx.L(u + e * r * 0.38, v - r * 0.15); olho(g, ex, ey, r * 0.32 * h * ctx.sx, { fecha: q ? ctx.fecha : ctx.fecha2, olhar: ol, esc: 1, feliz: ctx.feliz ? 1 : 0, sobr: sob, ergue: erg + bocas[q] * 0.6, lado: e < 0 ? 1 : -1, brilho: F.brilho, estica: 0 }, ctx.o, typeof c[3] === 'string' ? c[3] : F.pele); }
-        const [bx, by] = ctx.L(u, v + r * 0.4); boca(g, bx, by, r * 0.62 * h, { abre: bocas[q], largo: 0.85, sorriso: 0.5, lingua: 0 }, ctx.o);
+        const [bx, by] = ctx.L(u, v + r * 0.4); boca(g, bx, by, r * 0.62 * h, { abre: bocas[q], forma: s.i.duo?.fo ?? 0.5, largo: 0.85, sorriso: 0.5, lingua: 0 }, ctx.o);
         if (F.brilho == null) { g.save(); g.globalAlpha = 0.4; bola(g, ...ctx.L(u - l * r * 0.62, v + r * 0.2), r * 0.16 * h, r * 0.1 * h, '#ff6f9a', 0); g.restore(); }
       });
     },
@@ -958,12 +742,15 @@ const ESP = {
         e.boca.alvo = canta; const ab = clamp(e.boca.passo(ctx.dt));
         const [ex, ey] = ctx.L(u, v), Rr = r * h * ctx.sx * (1 + ab * 0.08);
         olho(g, ex, ey, Rr, { fecha: ctx.espanto ? 0 : fecha, olhar: ol, esc: 1, feliz: ctx.feliz && i % 3 === 0 ? 1 : 0, sobr: null, ergue: 0, lado: 1, brilho: F.brilho, estica: 0 }, o * 0.9, F.pele);
-        const [bx, by] = ctx.L(u, v + r * 1.3); boca(g, bx, by, r * 0.95 * h, { abre: ab, largo: 0.8, sorriso: 0.3, lingua: 0 }, o * 0.8);
+        const [bx, by] = ctx.L(u, v + r * 1.3); boca(g, bx, by, r * 0.95 * h, { abre: ab, forma: altura, largo: 0.8, sorriso: 0.3, lingua: 0, semDentes: true }, o * 0.8);
         if (ab > 0.6 && Math.random() < 0.02) s.fx.nota(bx, by - h * 0.05, ctx.cor2, h * 0.7);
       });
     },
   },
 };
+
+Object.assign(INST, INST_CORPO);
+Object.assign(ESP, especiesCorpo({ oval, formaL, pintar, antena, pe, asa, reflexo, estrelas }));
 
 // ---------------------------------------------------------------- motor genérico
 export function criarCriaturas() {
@@ -974,7 +761,7 @@ export function criarCriaturas() {
       const novo = {
         forma: c.forma, sy: new Mola(1, 260, 11), sx: new Mola(1, 260, 11), rot: new Mola(0, 90, 8), dy: new Mola(0, 200, 13), dx: new Mola(0, 120, 10),
         olhar: new Mola2(0, 0, 60, 10), sobr: new Mola(0.1, 140, 9), ergue: new Mola(0, 140, 9), boca: new Mola(0, 300, 18),
-        maos: [], cot: [], ang: [], i: {}, ult: {}, fx: s?.fx || particulas(),
+        maos: [], cot: [], ang: [], i: {}, ult: {}, fx: s?.fx || particulas(), lag: new Mola2(0, 0, 110, 10), bm: { x: 0, v: 0, forma: new Mola(0.5, 120, 14) }, uau: 0,
         pisca: 0, prox: 0.8, pisca2: 0, prox2: 1.4, dup: false, trocaOlhar: 0, plateia: false, pulso: 0, mutou: 0, louca: null, comp: -1,
       };
       if (s) { novo.mutou = 1; novo.sy.x = 0.6; novo.sx.x = 1.35; }
@@ -1024,6 +811,18 @@ export function criarCriaturas() {
     const sx = ctx.sx = s.sx.passo(dt), sy = ctx.sy = s.sy.passo(dt), rot = ctx.rot = s.rot.passo(dt), dy = s.dy.passo(dt), dx = s.dx.passo(dt);
     const cr0 = Math.cos(rot), sr0 = Math.sin(rot);
     ctx.L = (u, v) => { const X = u * h * sx, Y = v * h * sy; return [X * cr0 - Y * sr0 + x + dx, X * sr0 + Y * cr0 + y + dy]; };
+    // a cabeça segue o corpo com atraso (overlap): quando o corpo pula ou gira, ela fica um pouco para trás
+    s.lag.alvo(clamp(-(s.rot.v * 0.02 + s.dx.v / h * 0.08), -0.04, 0.04), clamp(s.dy.v / h * 0.06, -0.04, 0.04));
+    ctx.lag = s.lag.passo(dt);
+    s.uau *= Math.exp(-dt * 4);
+    // espécies com escala por forma (F.z): olhos, boca e ombros já vêm escalados e com o atraso da cabeça
+    if (F.z) {
+      const z = F.z, lg = ctx.lag;
+      ctx.olhos = F.olhos.map(e => [e[0] * z + lg[0], e[1] * z + lg[1], e[2] * z]);
+      ctx.bocaPos = [F.boca[0] * z + lg[0], F.boca[1] * z + lg[1], F.boca[2] * z];
+      ctx.ombros = F.bracos.map(p => [p[0] * z + lg[0] * 0.5, p[1] * z + lg[1] * 0.5]);
+    }
+    ctx.ombros = ctx.ombros || F.bracos || [];
 
     // ----- instrumento: decide onde vão as mãos
     const I = INST[E.inst];
@@ -1050,29 +849,43 @@ export function criarCriaturas() {
     s.olhar.alvo(...(s.plateia || !ctx.olharPara ? [0, -0.1] : mira(ctx.olharPara)));
     ctx.ol = s.olhar.passo(dt);
     const grito = s.louca?.tipo === 'grito';
-    s.sobr.alvo = grito ? -0.5 : ctx.cantando ? -0.2 * som.env : (E.tipo === 'ritmo' || E.tipo === 'grave') && som.env > 0.7 ? 0.4 : 0.05;
+    s.sobr.alvo = grito ? -0.5 : ctx.cantando ? -0.2 * som.env : (E.tipo === 'ritmo' || E.tipo === 'grave') && som.env > 0.8 ? 0.22 : -0.05;
     s.ergue.alvo = grito ? 1 : ctx.cantando ? som.env * 0.7 : 0;
     ctx.sobrV = s.sobr.passo(dt); ctx.ergueV = clamp(s.ergue.passo(dt), -0.3, 1.5);
 
     if (!E.semRosto) {
-      const olhos = ctx.olhos || F.olhos, pele = F.pele;
+      const olhos = ctx.olhos || F.olhos, pele = F.pele, fix = !!ctx.olhos;
       olhos.forEach((e, i) => {
-        const [ex2, ey2] = ctx.L(e[0] + (ctx.olhos ? 0 : ctx.cab[0]), e[1] + ctx.cab[1]);
+        const [ex2, ey2] = ctx.L(e[0] + (fix ? 0 : ctx.cab[0]), e[1] + (fix ? 0 : ctx.cab[1]));
         const R = e[2] * h * sx;
         olho(g, ex2, ey2, R, { fecha: ctx.espanto ? 0 : (i >= 2 ? ctx.fecha2 : ctx.fecha), olhar: ctx.ol, esc: 1 + (ctx.espanto ? 0.3 : 0) + (F.brilho ? s.pulso * 0.1 : 0), feliz: ctx.feliz && i < 2 ? 1 : 0, sobr: olhos.length === 1 || i < 2 ? ctx.sobrV : null, ergue: ctx.ergueV, lado: e[0] < 0 ? 1 : e[0] > 0 ? -1 : 0, brilho: F.brilho || E.olhosCor, estica: 1 - sy, pupila: olhos.length === 1 ? 0.42 : 0.5 }, o, pele);
       });
-      s.boca.alvo = grito ? 1 : ctx.bocaAbre != null ? ctx.bocaAbre : ctx.feliz ? 0.45 : 0;
-      const ab = ctx.abV = clamp(s.boca.passo(dt));
-      const [bx, by] = ctx.L(F.boca[0] + ctx.cab[0], F.boca[1] + ctx.cab[1]);
-      boca(g, bx, by, F.boca[2] * h, { abre: ab, largo: ctx.bocaLargo ?? 1, sorriso: ctx.sorriso ?? (ctx.feliz ? 0.9 : 0.5), lingua: !ctx.cantando && som.env > 0.85 && E.tipo !== 'grave' ? 1 : 0 }, o);
+      // boca: quem canta articula as sílabas; quem toca "cantarola" o grave (tum), faz "Ô!" nos golpes fortes e mostra a língua quando aperta o ritmo
+      let alvoB, formaB = 0.55;
+      if (grito) { alvoB = 1; formaB = 0.25; }
+      else if (ctx.bocaAbre != null) { alvoB = ctx.bocaAbre; formaB = ctx.bocaForma ?? 0.5; }
+      else {
+        const bk = bater(an, tl, e => e.banda === 0, 0.05, 0.12);
+        alvoB = (1 - bk.up) * 0.3 * clamp(som.env * 1.3); formaB = 0.2;
+        if (ctx.feliz) { alvoB = 0.55; formaB = 0.8; }
+        if (s.uau > 0.15) { alvoB = Math.max(alvoB, s.uau * 0.75); formaB = 0.05; }
+      }
+      const bm = s.bm, kb = alvoB > bm.x ? 900 : 260, db = alvoB > bm.x ? 42 : 24;
+      bm.v += (kb * (alvoB - bm.x) - db * bm.v) * dt; bm.x += bm.v * dt;
+      bm.forma.alvo = formaB; const fo = bm.forma.passo(dt);
+      const ab = ctx.abV = clamp(bm.x);
+      const bc = ctx.bocaPos || [F.boca[0] + ctx.cab[0], F.boca[1] + ctx.cab[1], F.boca[2]];
+      const [bx, by] = ctx.L(bc[0], bc[1]);
+      const lingua = !ctx.cantando && ab < 0.08 && som.env > 0.85 && E.tipo !== 'grave' ? 1 : 0;
+      boca(g, bx, by, bc[2] * h * sx, { abre: ab, forma: fo, largo: ctx.bocaLargo ?? 1, sorriso: ctx.sorriso ?? (ctx.feliz ? 0.9 : 0.5), lingua }, o);
       if (E.rostoDepois) E.rostoDepois(ctx);
     }
 
     // ----- instrumento e braços
     I.desenhar(ctx);
-    const nB = F.bracos ? F.bracos.length : 0;
+    const nB = ctx.ombros.length;
     for (let i = 0; i < nB; i++) {
-      const Sh = ctx.L(...F.bracos[i]), lado = F.bracos[i][0] < 0 ? -1 : 1;
+      const Sh = ctx.L(...ctx.ombros[i]), lado = ctx.ombros[i][0] < 0 ? -1 : 1;
       let a = ctx.alvos[i];
       if (!a) { const ph = fase * Math.PI + i; a = { x: Sh[0] + lado * h * (0.17 + Math.sin(ph * 0.5) * 0.03), y: Sh[1] - h * (0.1 + Math.abs(Math.sin(ph)) * 0.12), ang: -Math.PI / 2 + lado * 0.4, abre: 0.7 }; }
       let Hx = a.x, Hy = a.y;
@@ -1089,7 +902,7 @@ export function criarCriaturas() {
       const ang = s.ang[i].passo(dt);
       const lg = h * (F.bracoLarg || 0.05), corB = F.corBraco || F.pele;
       braco(g, Sh, C, H, lg, corB, o, E.mao === 'tentaculo' ? 'tentaculo' : 'borracha');
-      if (a.item) a.item(g, H, ang, ctx);
+      if (a.item) a.item(g, H, ang, ctx, i);
       maoDe(g, H, ang, lg, E.mao === 'pinca' ? '#c9d6e6' : corB, o, E.mao, a.abre ?? 0.4);
     }
     if (I.frente) I.frente(ctx);

@@ -1,6 +1,6 @@
 // Galeria de teste do motor em vetor: cada criatura tocando o seu loop de verdade, nas 3 formas.
 import { analisar } from './analise.js?v=1';
-import { criarVetor } from './vetor.js?v=2';
+import { criarVetor } from './vetor.js?v=4';
 import { ELENCO, TIPOS } from './dados.js';
 
 const vetor = criarVetor();
@@ -112,7 +112,7 @@ window.__gravar = async (destino, cid = id, fps = 30, formas = [1, 2, 3], seg = 
 // miniaturas (bandeja, Mutadex, admin): pose parada, fundo transparente, sem sorteios
 window.__miniaturas = async (destino, n0 = 8000) => {
   gravando = true;
-  const { SILENCIO } = await import('./vetor.js?v=2');
+  const { SILENCIO } = await import('./vetor.js?v=4');
   const v2 = criarVetor(), rnd = Math.random; Math.random = () => 0.99;
   cv.style.width = '320px'; cv.width = 320; cv.height = 320; g.setTransform(1, 0, 0, 1, 0, 0);
   const lista = [];

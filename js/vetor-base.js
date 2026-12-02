@@ -111,25 +111,45 @@ export function olho(g, x, y, R, e, o, pele) {
     g.beginPath(); g.moveTo(x - rx * 0.85, by - e.sobr * R * 0.4 * l); g.quadraticCurveTo(x, by - R * 0.28, x + rx * 0.85, by + e.sobr * R * 0.4 * l); g.stroke();
   }
 }
-// boca: b = {abre 0..1, largo, sorriso -1..1, lingua 0..1}
+// boca: b = {abre 0..1, forma 0..1 (0 = "O/U" redondo, 1 = "E/I" largo), largo, sorriso -1..1, lingua 0..1}
+// fechada vira sorriso (ou bico, quando a forma é bem redonda); aberta tem lábio em arco, dentes de cima e língua
 export function boca(g, x, y, MW, b, o) {
-  const abre = clamp(b.abre), larg = MW * b.largo, sor = b.sorriso;
-  if (abre < 0.05) {
-    g.strokeStyle = TINTA; g.lineWidth = Math.max(o * 1.3, MW * 0.1); g.lineCap = 'round';
-    g.beginPath(); g.moveTo(x - larg / 2, y - sor * MW * 0.1); g.quadraticCurveTo(x, y + sor * MW * 0.38, x + larg / 2, y - sor * MW * 0.1); g.stroke();
-    if (b.lingua > 0.3) { bola(g, x + larg * 0.18, y + MW * 0.12 + sor * MW * 0.1, MW * 0.13, MW * 0.15 * b.lingua, '#ff6f9a', o * 0.9); }
+  const abre = clamp(b.abre), fo = b.forma ?? 0.5, sor = b.sorriso ?? 0.5, L0 = MW * (b.largo ?? 1);
+  if (abre < 0.06) {
+    if (fo < 0.12) { bola(g, x, y, L0 * 0.14, L0 * 0.12, '#4a0b26', o * 1.2); bola(g, x, y + L0 * 0.03, L0 * 0.07, L0 * 0.04, '#ff9ac0', 0); return; }
+    const w = L0 * (0.7 + fo * 0.3);
+    g.strokeStyle = TINTA; g.lineWidth = Math.max(o * 1.3, MW * 0.09); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x - w / 2, y - sor * MW * 0.12); g.quadraticCurveTo(x, y + sor * MW * 0.42, x + w / 2, y - sor * MW * 0.12); g.stroke();
+    if (sor > 0.6) { g.lineWidth = Math.max(1, o * 0.8); for (const l of [-1, 1]) { g.beginPath(); g.arc(x + l * w / 2, y - sor * MW * 0.12, MW * 0.06, l < 0 ? 0.6 * Math.PI : -0.4 * Math.PI, l < 0 ? 1.4 * Math.PI : 0.4 * Math.PI); g.stroke(); } }
+    if (b.lingua > 0.3) bola(g, x + w * 0.18, y + MW * 0.13 + sor * MW * 0.1, MW * 0.13, MW * 0.16 * b.lingua, '#ff6f9a', o * 0.9);
     return;
   }
-  const alt = abre * MW * 0.9, cx = x, cant = y - sor * MW * 0.12;
-  g.beginPath(); g.moveTo(cx - larg / 2, cant);
-  g.bezierCurveTo(cx - larg * 0.3, cant - alt * 0.22, cx + larg * 0.3, cant - alt * 0.22, cx + larg / 2, cant);
-  g.bezierCurveTo(cx + larg * 0.42, y + alt * (0.9 + sor * 0.2), cx - larg * 0.42, y + alt * (0.9 + sor * 0.2), cx - larg / 2, cant);
-  g.closePath(); g.fillStyle = '#4a0b26'; g.fill();
+  const w = L0 * (0.5 + fo * 0.55) * (1 - abre * 0.1 * (1 - fo));
+  const a = MW * abre * (1.15 - fo * 0.5);
+  const cy = y - sor * MW * 0.04, canto = cy - sor * MW * 0.12;
+  const cam = () => {
+    g.beginPath(); g.moveTo(x - w / 2, canto);
+    g.bezierCurveTo(x - w * 0.36, cy - a * 0.44, x - w * 0.12, cy - a * 0.48, x, cy - a * 0.37);
+    g.bezierCurveTo(x + w * 0.12, cy - a * 0.48, x + w * 0.36, cy - a * 0.44, x + w / 2, canto);
+    g.bezierCurveTo(x + w * 0.47, cy + a * 1.0, x - w * 0.47, cy + a * 1.0, x - w / 2, canto); g.closePath();
+  };
+  cam(); const gr = g.createLinearGradient(x, cy - a * 0.4, x, cy + a * 0.8); gr.addColorStop(0, '#2a0418'); gr.addColorStop(1, '#6e1440');
+  g.fillStyle = gr; g.fill();
   g.save(); g.clip();
-  bola(g, cx, y + alt * 0.95, larg * 0.32, alt * 0.42, '#ff6f9a', 0);
-  if (abre > 0.25) { g.fillStyle = '#fff'; g.fillRect(cx - larg * 0.32, cant - alt * 0.3, larg * 0.64, alt * 0.26); }
+  bola(g, x + w * 0.04, cy + a * (0.8 - abre * 0.12), w * 0.3, a * 0.4, '#ff6f9a', 0);
+  g.strokeStyle = 'rgba(140,20,70,0.55)'; g.lineWidth = Math.max(1, o * 0.6); g.beginPath(); g.moveTo(x + w * 0.04, cy + a * 0.5); g.lineTo(x + w * 0.04, cy + a * 0.78); g.stroke();
+  if (abre > 0.16 && !b.semDentes) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x - w * 0.42, cy - a * 0.6); g.lineTo(x + w * 0.42, cy - a * 0.6); g.lineTo(x + w * 0.36, cy - a * 0.2); g.quadraticCurveTo(x, cy - a * 0.1, x - w * 0.36, cy - a * 0.2); g.closePath(); g.fill(); }
   g.restore();
-  g.lineWidth = o * 1.2; g.strokeStyle = TINTA; g.lineJoin = 'round'; g.stroke();
+  cam(); g.lineWidth = o * 1.3; g.strokeStyle = TINTA; g.lineJoin = 'round'; g.stroke();
+  g.save(); g.globalAlpha = 0.3; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, o * 0.7); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x - w * 0.14, cy + a * 0.6); g.quadraticCurveTo(x, cy + a * 0.66, x + w * 0.14, cy + a * 0.6); g.stroke(); g.restore();
+}
+// canto: abre com o volume da voz, fecha rápido logo antes de cada sílaba (consoante) e muda a vogal pela altura
+export function canto(an, tl, env, brilho) {
+  const bv = bater(an, tl, e => e.banda >= 1, 0.06, 0.1);
+  let a = clamp(env * 1.35 - 0.1);
+  if (bv.tn < 0.06) a *= 0.2 + 0.8 * (bv.tn / 0.06);
+  return { abre: a, forma: clamp(brilho * 1.4 - 0.2) };
 }
 
 // braço de borracha: ombro S, cotovelo C (mola), mão H; tentáculo afina

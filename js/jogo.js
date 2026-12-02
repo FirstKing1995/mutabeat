@@ -1,7 +1,7 @@
 import { ELENCO, TIPOS, FORMAS, SEG_LOOP, lerConfig, lerMutadex, salvarMutadex, mapaDeSom } from './dados.js';
 import { Motor } from './audio.js?v=8';
 import { criarFundo } from './fundo.js?v=6';
-import { criarVetor, SILENCIO } from './vetor.js?v=2';
+import { criarVetor, SILENCIO } from './vetor.js?v=4';
 
 const $ = s => document.querySelector(s);
 const cfg = lerConfig();
